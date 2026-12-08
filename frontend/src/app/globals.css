@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+:root {
+  --huce-navy: #0f3d7a;
+  --huce-blue: #1d4ed8;
+}
+
+body {
+  background-color: #f1f5f9;
+  color: #0f172a;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
