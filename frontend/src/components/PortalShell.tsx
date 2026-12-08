@@ -1,106 +1,409 @@
 "use client";
 
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   BookOpen,
   Bot,
+  CalendarDays,
   Compass,
+  CreditCard,
+  FileSpreadsheet,
   GraduationCap,
   LayoutDashboard,
+  LogIn,
   LogOut,
-  ShieldCheck,
+  Menu,
+  MessageSquareText,
+  Search,
+  Settings2,
+  UserCheck,
+  X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import FloatingAiWidget from "./FloatingAiWidget";
+import { clearAuthSession, getAuthUser } from "@/lib/api";
+import { useAiChat } from "@/components/AiChatContext";
+import FloatingAiWidget from "@/components/FloatingAiWidget";
 
-const NAV_ITEMS = [
-  { href: "/", label: "Trang chủ", icon: LayoutDashboard },
-  { href: "/academics", label: "Học tập & Điểm", icon: BookOpen },
-  { href: "/roadmap", label: "Lộ trình AI", icon: Compass },
-  { href: "/assistant", label: "Trợ lý AI (RAG)", icon: Bot },
-  { href: "/admin", label: "Quản trị (Admin)", icon: ShieldCheck },
+interface NavItem {
+  label: string;
+  href: string;
+  matchPath: string;
+  matchTab?: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const PORTAL_NAV: NavItem[] = [
+  {
+    label: "Tổng quan",
+    href: "/",
+    matchPath: "/",
+    icon: LayoutDashboard,
+  },
+  {
+    label: "Bảng điểm",
+    href: "/academics?tab=grades",
+    matchPath: "/academics",
+    matchTab: "grades",
+    icon: FileSpreadsheet,
+  },
+  {
+    label: "Chương trình khung",
+    href: "/academics?tab=curriculum",
+    matchPath: "/academics",
+    matchTab: "curriculum",
+    icon: BookOpen,
+  },
+  {
+    label: "TKB & Lịch thi",
+    href: "/academics?tab=schedules",
+    matchPath: "/academics",
+    matchTab: "schedules",
+    icon: CalendarDays,
+  },
+  {
+    label: "Công nợ học phí",
+    href: "/academics?tab=tuition",
+    matchPath: "/academics",
+    matchTab: "tuition",
+    icon: CreditCard,
+  },
+  {
+    label: "Hồ sơ sinh viên",
+    href: "/profile",
+    matchPath: "/profile",
+    icon: UserCheck,
+  },
 ];
 
-export default function PortalShell({ children }: { children: React.ReactNode }) {
+export default function PortalShell({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
-  const [username, setUsername] = useState("21010001");
+  const router = useRouter();
+  const { openChat, isOpen } = useAiChat();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [authUser, setAuthUser] = useState<{
+    username: string;
+    role: string;
+  } | null>(null);
 
   useEffect(() => {
-    const saved = localStorage.getItem("portal_username");
-    if (saved) setUsername(saved);
-  }, []);
+    setAuthUser(getAuthUser());
+  }, [pathname]);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
 
   if (pathname === "/login") {
     return <>{children}</>;
   }
 
+  function handleLogout() {
+    clearAuthSession();
+    setAuthUser(null);
+    router.push("/login");
+  }
+
+  function handleGlobalSearch(e: React.FormEvent) {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
+    openChat(q, true);
+    setSearchQuery("");
+  }
+
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-slate-100">
-      {/* Sidebar kiểu cổng sinh viên */}
-      <aside className="w-full md:w-64 bg-[#0f3d7a] text-white flex flex-col shrink-0">
-        <div className="p-4 border-b border-blue-800/70 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center">
-            <GraduationCap className="w-6 h-6 text-amber-300" />
-          </div>
-          <div>
-            <div className="font-bold text-sm leading-tight">CỔNG SINH VIÊN</div>
-            <div className="text-[11px] text-blue-200">Modular Monolith · AI</div>
-          </div>
-        </div>
-
-        <nav className="flex-1 p-3 space-y-1 overflow-x-auto flex md:block gap-2">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition whitespace-nowrap ${
-                  active
-                    ? "bg-white text-[#0f3d7a] shadow-sm"
-                    : "text-blue-100 hover:bg-white/10"
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="hidden md:block p-3 border-t border-blue-800/70 text-xs text-blue-200">
-          <div className="font-semibold text-white">Tài khoản: {username}</div>
-          <Link
-            href="/login"
-            onClick={() => {
-              localStorage.removeItem("portal_token");
-            }}
-            className="mt-2 inline-flex items-center gap-1.5 text-amber-200 hover:text-white"
-          >
-            <LogOut className="w-3.5 h-3.5" /> Đăng xuất / Đổi tài khoản
-          </Link>
-        </div>
+    <div className="flex min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+      {/* Desktop Sticky Sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col bg-[#1E3A5F] text-slate-100 lg:sticky lg:top-0 lg:flex lg:h-screen">
+        <SidebarContent
+          pathname={pathname}
+          authUser={authUser}
+          onOpenCornerChat={() => openChat()}
+          onLogout={handleLogout}
+        />
       </aside>
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between">
-          <div className="text-sm font-semibold text-slate-700">
-            Hệ thống Quản lý Sinh viên &amp; Trợ lý Học vụ AI
+      {/* Mobile Slide-Over Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-slate-900/50"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#1E3A5F] text-slate-100 shadow-2xl">
+            <div className="flex items-center justify-end border-b border-white/10 px-4 py-2">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Đóng thanh điều hướng"
+                className="rounded-md p-1.5 text-slate-200 hover:bg-white/15 hover:text-white"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <SidebarContent
+              pathname={pathname}
+              authUser={authUser}
+              onOpenCornerChat={() => {
+                setMobileMenuOpen(false);
+                openChat();
+              }}
+              onLogout={handleLogout}
+            />
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Sticky Top Utility Toolbar */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[#CBD5E1] bg-white px-4 lg:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Mở menu điều hướng"
+              className="inline-flex rounded-lg border border-[#CBD5E1] p-2 text-[#1E3A5F] transition-colors duration-150 hover:bg-[#E9EEF5] lg:hidden"
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            <form
+              onSubmit={handleGlobalSearch}
+              className="relative hidden max-w-md flex-1 sm:block"
+            >
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#475569]"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Hỏi nhanh quy chế, học bổng, IT1020 (Enter)..."
+                className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] py-1.5 pl-9 pr-3 text-sm text-[#0F172A] placeholder:text-[#475569] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+              />
+            </form>
           </div>
-          <div className="flex items-center gap-3 text-xs text-slate-500">
-            <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 font-medium">
-              MSSV: {username}
+
+          <div className="flex items-center gap-2.5">
+            <span className="hidden rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#1E3A5F] md:inline-flex">
+              HK2 2025-2026
             </span>
+
+            {pathname !== "/admin" && (
+              <button
+                type="button"
+                onClick={() => openChat()}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+                  isOpen
+                    ? "border-[#1E3A5F] bg-[#1E3A5F] text-white"
+                    : "border-[#CBD5E1] bg-white text-[#1E3A5F] hover:bg-[#E9EEF5]"
+                }`}
+              >
+                <Bot className="h-4 w-4" aria-hidden="true" />
+                <span>Trợ lý AI</span>
+              </button>
+            )}
+
+            <Link
+              href={authUser ? "/profile" : "/login"}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A] transition-colors duration-150 hover:bg-[#E9EEF5]"
+            >
+              <span className="h-2 w-2 rounded-full bg-[#15803D]" />
+              <span>
+                {authUser ? authUser.username : "SV 21010001 (Demo)"}
+              </span>
+            </Link>
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-6 max-w-6xl w-full mx-auto">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-6">
+          {children}
+        </main>
       </div>
 
-      {pathname !== "/assistant" && <FloatingAiWidget />}
+      {/* Collapsible Bottom-Right Corner AI Chatbot */}
+      <FloatingAiWidget />
     </div>
+  );
+}
+
+function SidebarContent({
+  pathname,
+  authUser,
+  onOpenCornerChat,
+  onLogout,
+}: {
+  pathname: string;
+  authUser: { username: string; role: string } | null;
+  onOpenCornerChat: () => void;
+  onLogout: () => void;
+}) {
+  return (
+    <div className="flex h-full flex-col justify-between overflow-y-auto px-3 py-4">
+      <div className="space-y-6">
+        {/* Brand */}
+        <Link href="/" className="flex items-center gap-3 px-2">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/15">
+            <GraduationCap className="h-5 w-5 text-white" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="text-sm font-bold leading-tight text-white">
+              Cổng Sinh viên HUCE
+            </p>
+            <p className="text-xs text-slate-300">Modular Monolith · AI</p>
+          </div>
+        </Link>
+
+        {/* Group 1: Student Portal */}
+        <nav aria-label="Cổng Sinh viên" className="space-y-1">
+          <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Cổng Sinh viên
+          </p>
+          <React.Suspense fallback={null}>
+            <PortalNavLinks pathname={pathname} />
+          </React.Suspense>
+        </nav>
+
+        {/* Group 2: AI Assistant */}
+        <nav aria-label="Trợ lý AI Học vụ" className="space-y-1">
+          <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Trợ lý AI Học vụ
+          </p>
+          <Link
+            href="/roadmap"
+            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
+              pathname === "/roadmap"
+                ? "bg-white text-[#1E3A5F]"
+                : "text-slate-100 hover:bg-white/10"
+            }`}
+          >
+            <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Lộ trình học tập (FR2-3)</span>
+          </Link>
+          <button
+            type="button"
+            onClick={onOpenCornerChat}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-slate-100 transition-colors duration-150 hover:bg-white/10"
+          >
+            <MessageSquareText className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Hỏi đáp Quy chế (AI)</span>
+          </button>
+          <Link
+            href="/assistant"
+            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
+              pathname === "/assistant"
+                ? "bg-white text-[#1E3A5F]"
+                : "text-slate-100 hover:bg-white/10"
+            }`}
+          >
+            <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Trợ lý AI toàn màn hình</span>
+          </Link>
+        </nav>
+
+        {/* Group 3: Admin */}
+        <nav aria-label="Quản trị hệ thống" className="space-y-1">
+          <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Quản trị Đào tạo
+          </p>
+          <Link
+            href="/admin"
+            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
+              pathname === "/admin"
+                ? "bg-white text-[#1E3A5F]"
+                : "text-slate-100 hover:bg-white/10"
+            }`}
+          >
+            <Settings2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Quản trị (FR5, FR6, FR9)</span>
+          </Link>
+        </nav>
+      </div>
+
+      {/* Footer Session Card */}
+      <div className="mt-6 rounded-xl border border-white/15 bg-white/10 p-3">
+        {authUser ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-white">
+                  {authUser.username}
+                </p>
+                <p className="text-xs text-slate-300">
+                  Vai trò: {authUser.role === "admin" ? "Quản trị" : "Sinh viên"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onLogout}
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+                className="rounded-md bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <Link
+            href="/login"
+            className="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#1E3A5F] transition-colors duration-150 hover:bg-slate-100"
+          >
+            <LogIn className="h-4 w-4" aria-hidden="true" />
+            <span>Đăng nhập tài khoản</span>
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PortalNavLinks({ pathname }: { pathname: string }) {
+  const searchParams = useSearchParams();
+  const activeTab = searchParams.get("tab") || "grades";
+
+  return (
+    <>
+      {PORTAL_NAV.map((item) => {
+        const Icon = item.icon;
+        const isActive =
+          item.matchPath === "/academics"
+            ? pathname === "/academics" && activeTab === item.matchTab
+            : pathname === item.matchPath;
+
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
+              isActive
+                ? "bg-white text-[#1E3A5F]"
+                : "text-slate-100 hover:bg-white/10"
+            }`}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+    </>
   );
 }

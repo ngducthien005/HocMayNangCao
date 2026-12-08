@@ -1,180 +1,378 @@
 "use client";
 
-import { useState } from "react";
-import { Compass, Sparkles } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Compass,
+  Layers,
+  Lock,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import { recommendRoadmap, type RoadmapResponse } from "@/lib/api";
+import { computeDemoRoadmap } from "@/lib/demoData";
+import { useAiChat } from "@/components/AiChatContext";
 
-interface RecommendedCourse {
-  code: string;
-  name: string;
-  credits: number;
-  recommended_semester: number;
-  priority_reason: string;
-}
-
-interface RoadmapData {
-  program_code: string;
-  next_semester_credits: number;
-  max_credits_limit: number;
-  next_semester_courses: RecommendedCourse[];
-  blocked_courses: Array<{ code: string; name: string; missing_prerequisites: string[] }>;
-  ai_explanation: string;
-}
+const SIMULATED_OPTIONS = [
+  { code: "IT2020", label: "IT2020 - Lập trình hướng đối tượng (Đang học)" },
+  { code: "IT1020", label: "IT1020 - Cấu trúc dữ liệu & Giải thuật (Học lại)" },
+];
 
 export default function RoadmapPage() {
-  const [maxCredits, setMaxCredits] = useState(20);
-  const [focus, setFocus] = useState("AI");
+  const { openChat } = useAiChat();
+  const [maxCredits, setMaxCredits] = useState(18);
+  const [preferredFocus, setPreferredFocus] = useState<string>("");
+  const [simulatedCodes, setSimulatedCodes] = useState<string[]>(["IT2020"]);
+  const [result, setResult] = useState<RoadmapResponse>(() =>
+    computeDemoRoadmap({
+      simulated_passed_codes: ["IT2020"],
+      max_credits: 18,
+      preferred_focus: null,
+    })
+  );
   const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<RoadmapData>({
-    program_code: "CNTT-K66",
-    next_semester_credits: 6,
-    max_credits_limit: 20,
-    next_semester_courses: [
-      {
-        code: "IT1020",
-        name: "Cấu trúc dữ liệu & Giải thuật",
-        credits: 3,
-        recommended_semester: 2,
-        priority_reason: "Ưu tiên học lại (học phần chưa đạt)",
-      },
-      {
-        code: "IT2020",
-        name: "Lập trình hướng đối tượng",
-        credits: 3,
-        recommended_semester: 3,
-        priority_reason: "Mở khóa 1 học phần tiếp theo",
-      },
-    ],
-    blocked_courses: [
-      { code: "IT2010", name: "Cơ sở dữ liệu", missing_prerequisites: ["IT1020"] },
-      { code: "IT3020", name: "Trí tuệ nhân tạo", missing_prerequisites: ["IT1020"] },
-    ],
-    ai_explanation:
-      "Hệ thống Rule Engine tự động đọc bảng điểm của bạn: ưu tiên đăng ký học lại IT1020 để mở khóa các môn cơ sở và chuyên ngành tiếp theo (IT2010, IT3020).",
-  });
+  const [isDemo, setIsDemo] = useState(true);
 
-  async function runRecommend() {
-    setLoading(true);
-    try {
-      const res = await apiFetch<RoadmapData>("/roadmap/recommend", {
-        method: "POST",
-        body: JSON.stringify({
-          simulated_passed_codes: [],
-          max_credits: maxCredits,
-          preferred_focus: focus,
-        }),
-      });
-      setData(res);
-    } catch {
-      // Giữ trạng thái demo nếu chưa khởi chạy backend
-    } finally {
-      setLoading(false);
-    }
+  const runSimulation = useCallback(
+    async (codes: string[], credits: number, focus: string) => {
+      setLoading(true);
+      const payload = {
+        simulated_passed_codes: codes,
+        max_credits: credits,
+        preferred_focus: focus || null,
+      };
+      try {
+        const res = await recommendRoadmap(payload);
+        setResult(res);
+        setIsDemo(false);
+      } catch {
+        setResult(computeDemoRoadmap(payload));
+        setIsDemo(true);
+      } finally {
+        setLoading(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    void runSimulation(["IT2020"], 18, "");
+  }, [runSimulation]);
+
+  function toggleSimCode(code: string) {
+    setSimulatedCodes((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+    );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Compass className="w-5 h-5 text-emerald-600" />
-            Gợi ý Môn học &amp; Lộ trình Cá nhân hóa (Rule Engine + AI)
+          <h1 className="text-2xl font-bold text-[#0F172A]">
+            Gợi ý Lộ trình Học tập AI &amp; What-If (FR2–FR3)
           </h1>
-          <p className="text-sm text-slate-500">
-            Đọc trực tiếp từ bảng điểm để kiểm tra môn tiên quyết, giới hạn tín chỉ và nhờ LLM giải thích.
+          <p className="text-sm text-[#475569]">
+            Rule Engine kiểm tra môn tiên quyết, ưu tiên môn nợ và mô phỏng kịch
+            bản kỳ tới
           </p>
         </div>
-
-        <div className="flex items-center gap-3 bg-white p-2.5 rounded-xl border border-slate-200">
-          <label className="text-xs font-medium text-slate-600">
-            Tín chỉ tối đa:
-            <input
-              type="number"
-              min={12}
-              max={26}
-              value={maxCredits}
-              onChange={(e) => setMaxCredits(Number(e.target.value))}
-              className="ml-2 w-16 px-2 py-1 border border-slate-300 rounded text-sm"
-            />
-          </label>
-          <select
-            value={focus}
-            onChange={(e) => setFocus(e.target.value)}
-            className="text-xs px-2.5 py-1.5 border border-slate-300 rounded"
-          >
-            <option value="AI">Định hướng AI</option>
-            <option value="Web">Định hướng Web</option>
-          </select>
-          <button
-            onClick={runRecommend}
-            disabled={loading}
-            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
-          >
-            {loading ? "Đang tính..." : "Tạo gợi ý"}
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#15803D]">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            Dữ liệu gửi LLM đã ẩn danh PII
+          </span>
+          {isDemo && (
+            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-[#A16207]">
+              Rule Engine cục bộ (Demo)
+            </span>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+      {/* Controls Panel */}
+      <section className="rounded-xl border border-[#CBD5E1] bg-white p-5">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="maxCredits"
+                className="text-xs font-semibold uppercase tracking-wide text-[#475569]"
+              >
+                Giới hạn tín chỉ / kỳ
+              </label>
+              <span className="tabular-nums rounded bg-[#E9EEF5] px-2.5 py-0.5 text-sm font-bold text-[#1E3A5F]">
+                {maxCredits} TC
+              </span>
+            </div>
+            <input
+              id="maxCredits"
+              type="range"
+              min={9}
+              max={22}
+              step={1}
+              value={maxCredits}
+              onChange={(e) => setMaxCredits(Number(e.target.value))}
+              className="mt-3 w-full accent-[#1E3A5F]"
+            />
+            <div className="mt-1 flex justify-between text-xs text-[#475569]">
+              <span>9 TC</span>
+              <span>14 TC (Chuẩn)</span>
+              <span>22 TC (Tối đa)</span>
+            </div>
+          </div>
+
+          <div className="lg:col-span-3">
+            <label
+              htmlFor="focusSelect"
+              className="block text-xs font-semibold uppercase tracking-wide text-[#475569]"
+            >
+              Định hướng chuyên ngành
+            </label>
+            <select
+              id="focusSelect"
+              value={preferredFocus}
+              onChange={(e) => setPreferredFocus(e.target.value)}
+              className="mt-2.5 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+            >
+              <option value="">Mặc định theo khung CTĐT</option>
+              <option value="AI">Trí tuệ nhân tạo (AI)</option>
+              <option value="Web">Phát triển Web nâng cao</option>
+            </select>
+          </div>
+
+          <div className="lg:col-span-5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#475569]">
+              Giả lập (What-If) sẽ qua trong kỳ này
+            </p>
+            <div className="mt-2 space-y-2">
+              {SIMULATED_OPTIONS.map((opt) => (
+                <label
+                  key={opt.code}
+                  className="flex items-center gap-2.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#0F172A]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={simulatedCodes.includes(opt.code)}
+                    onChange={() => toggleSimCode(opt.code)}
+                    className="h-4 w-4 rounded accent-[#1E3A5F]"
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#CBD5E1] pt-4">
+          <p className="text-xs text-[#475569]">
+            Chương trình: <strong className="text-[#0F172A]">{result.program_code}</strong>{" "}
+            · CPA hiện tại:{" "}
+            <strong className="tabular-nums text-[#0F172A]">
+              {result.cpa.toFixed(2)}
+            </strong>{" "}
+            · Đã tích lũy:{" "}
+            <strong className="tabular-nums text-[#0F172A]">
+              {result.earned_credits}/{result.total_required_credits} TC
+            </strong>
+          </p>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() =>
+              void runSimulation(simulatedCodes, maxCredits, preferredFocus)
+            }
+            className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A5F] px-4 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#162B47] disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{loading ? "Đang tính toán..." : "Tính lại lộ trình"}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Recommended & Blocked */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Next Semester Recommended */}
+        <section className="rounded-xl border border-[#CBD5E1] bg-white p-5 lg:col-span-7">
           <div className="flex items-center justify-between">
-            <h2 className="font-bold text-slate-800">Danh sách môn đề xuất kỳ tới</h2>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
-              {data.next_semester_credits} / {data.max_credits_limit} tín chỉ
+            <div className="flex items-center gap-2">
+              <Compass className="h-5 w-5 text-[#1E3A5F]" aria-hidden="true" />
+              <h2 className="text-base font-bold text-[#0F172A]">
+                Đề xuất đăng ký kỳ tiếp theo
+              </h2>
+            </div>
+            <span className="tabular-nums rounded-full bg-[#E9EEF5] px-3 py-1 text-xs font-bold text-[#1E3A5F]">
+              {result.next_semester_credits} / {result.max_credits_limit} TC
             </span>
           </div>
 
-          <div className="space-y-2.5">
-            {data.next_semester_courses.map((c) => (
-              <div
-                key={c.code}
-                className="p-3.5 rounded-lg border border-slate-200 flex items-center justify-between gap-4"
-              >
-                <div>
-                  <div className="font-semibold text-sm text-slate-900">
-                    <span className="font-mono text-blue-700 mr-2">{c.code}</span>
-                    {c.name}
+          <div className="mt-4 space-y-2.5">
+            {result.next_semester_courses.map((course) => {
+              const isRetake = course.priority_reason
+                .toLowerCase()
+                .includes("học lại");
+              return (
+                <div
+                  key={course.code}
+                  className="flex flex-col justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3.5 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono-code rounded bg-[#1E3A5F] px-2 py-0.5 text-xs font-semibold text-white">
+                        {course.code}
+                      </span>
+                      <span className="text-sm font-semibold text-[#0F172A]">
+                        {course.name}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#475569]">
+                      Kỳ gợi ý theo khung: HK{course.recommended_semester} ·{" "}
+                      <strong className="tabular-nums">{course.credits} TC</strong>
+                    </p>
                   </div>
-                  <div className="text-xs text-emerald-700 mt-0.5">{c.priority_reason}</div>
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                      isRetake
+                        ? "bg-red-50 text-[#DC2626]"
+                        : "bg-emerald-50 text-[#15803D]"
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {course.priority_reason}
+                  </span>
                 </div>
-                <span className="px-2.5 py-1 rounded bg-slate-100 text-xs font-semibold">
-                  {c.credits} TC
-                </span>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Blocked Courses & AI Explanation */}
+        <div className="space-y-6 lg:col-span-5">
+          <section className="rounded-xl border border-[#CBD5E1] bg-white p-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Lock className="h-4 w-4 text-[#DC2626]" aria-hidden="true" />
+                <h2 className="text-base font-bold text-[#0F172A]">
+                  Học phần đang bị chặn tiên quyết
+                </h2>
+              </div>
+              <span className="tabular-nums text-xs font-semibold text-[#475569]">
+                {result.blocked_courses.length} môn
+              </span>
+            </div>
+
+            {result.blocked_courses.length === 0 ? (
+              <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-xs font-medium text-[#15803D]">
+                Tất cả các học phần còn lại đã đủ điều kiện tiên quyết theo
+                kịch bản giả lập hiện tại.
+              </p>
+            ) : (
+              <div className="mt-3 space-y-2.5">
+                {result.blocked_courses.map((b) => (
+                  <div
+                    key={b.code}
+                    className="rounded-lg border border-red-200 bg-red-50/70 p-3"
+                  >
+                    <p className="text-sm font-semibold text-[#0F172A]">
+                      <span className="font-mono-code mr-1.5 text-xs text-[#DC2626]">
+                        {b.code}
+                      </span>
+                      {b.name}
+                    </p>
+                    <p className="mt-1 text-xs text-[#DC2626]">
+                      Thiếu tiên quyết:{" "}
+                      <strong className="font-mono-code">
+                        {b.missing_prerequisites.join(", ")}
+                      </strong>
+                    </p>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    openChat(
+                      "Làm sao gỡ khóa các học phần đang bị chặn tiên quyết ở kỳ sau?",
+                      true
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E3A5F] hover:bg-[#E9EEF5]"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
+                  Hỏi AI về môn tiên quyết
+                </button>
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-[#CBD5E1] bg-white p-5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
+              <h2 className="text-base font-bold text-[#0F172A]">
+                Giải thích lộ trình từ Trợ lý AI
+              </h2>
+            </div>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#0F172A]">
+              {result.ai_explanation}
+            </p>
+            <p className="mt-3 border-t border-[#CBD5E1] pt-2.5 text-xs text-[#475569]">
+              Gợi ý dựa trên Rule Engine xác định kết hợp mô hình ngôn ngữ; sinh
+              viên cần kiểm tra lịch mở lớp thực tế khi đăng ký tín chỉ.
+            </p>
+          </section>
+        </div>
+      </div>
+
+      {/* Multi-Semester Remaining Timeline */}
+      {result.remaining_semesters.length > 0 && (
+        <section className="rounded-xl border border-[#CBD5E1] bg-white p-5">
+          <div className="flex items-center gap-2">
+            <Layers className="h-5 w-5 text-[#1E3A5F]" aria-hidden="true" />
+            <h2 className="text-base font-bold text-[#0F172A]">
+              Dự kiến các học kỳ kế tiếp
+            </h2>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {result.remaining_semesters.map((sem) => (
+              <div
+                key={sem.semester_index}
+                className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4"
+              >
+                <div className="flex items-center justify-between border-b border-[#CBD5E1] pb-2">
+                  <span className="text-sm font-bold text-[#1E3A5F]">
+                    Kỳ dự kiến +{sem.semester_index}
+                  </span>
+                  <span className="tabular-nums text-xs font-semibold text-[#475569]">
+                    {sem.total_credits} TC
+                  </span>
+                </div>
+                <ul className="mt-3 space-y-2">
+                  {sem.courses.map((c) => (
+                    <li
+                      key={c.code}
+                      className="flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="font-medium text-[#0F172A]">
+                        <span className="font-mono-code mr-1.5 text-[#1E3A5F]">
+                          {c.code}
+                        </span>
+                        {c.name}
+                      </span>
+                      <span className="tabular-nums shrink-0 text-[#475569]">
+                        {c.credits} TC
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ))}
           </div>
-
-          {data.blocked_courses.length > 0 && (
-            <div className="pt-3 border-t border-slate-100">
-              <div className="text-xs font-bold text-slate-500 uppercase mb-2">
-                Môn chưa đủ điều kiện tiên quyết
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {data.blocked_courses.map((b) => (
-                  <div key={b.code} className="p-2.5 rounded-lg bg-slate-50 text-xs text-slate-600">
-                    <span className="font-mono font-semibold">{b.code}</span> — {b.name}{" "}
-                    <span className="text-rose-600">
-                      (thiếu: {b.missing_prerequisites.join(", ")})
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-          <div className="flex items-center gap-2 font-bold text-purple-800">
-            <Sparkles className="w-4 h-4" /> Diễn giải từ Trợ lý AI
-          </div>
-          <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
-            {data.ai_explanation}
-          </p>
-          <div className="p-3 rounded-lg bg-amber-50 border border-amber-100 text-[11px] text-amber-800">
-            Thông tin cá nhân (tên, MSSV, SĐT) được ẩn danh hoàn toàn trước khi gọi LLM.
-          </div>
-        </div>
-      </div>
+        </section>
+      )}
     </div>
   );
 }

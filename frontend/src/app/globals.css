@@ -1,12 +1,61 @@
 @import "tailwindcss";
 
 :root {
-  --huce-navy: #0f3d7a;
-  --huce-blue: #1d4ed8;
+  --bg-page: #F8FAFC;
+  --bg-card: #FFFFFF;
+  --bg-muted: #E9EEF5;
+  --fg-primary: #0F172A;
+  --fg-muted: #475569;
+  --brand-primary: #1E3A5F;
+  --brand-primary-hover: #162B47;
+  --brand-secondary: #2563EB;
+  --brand-accent: #A16207;
+  --border-subtle: #CBD5E1;
+  --status-danger: #DC2626;
+  --status-success: #15803D;
 }
 
+* {
+  box-sizing: border-box;
+}
+
+html,
 body {
-  background-color: #f1f5f9;
-  color: #0f172a;
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--fg-primary);
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+a,
+[role="button"],
+select,
+input[type="checkbox"],
+input[type="radio"] {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-secondary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
