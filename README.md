@@ -50,3 +50,17 @@ docker compose up --build
 cd backend
 python -m unittest discover -s tests -v
 ```
+
+## CI/CD (GitHub Actions)
+
+Dự án sử dụng GitHub Actions trong thư mục `.github/workflows/`:
+
+- **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))**: Tự động chạy khi `push` lên `main`/`develop` hoặc mở Pull Request vào `main`:
+  - **Backend**: Kiểm tra cú pháp (`compileall`, `ruff`), chạy unit test (`unittest`) và kiểm tra khởi tạo schema `backend/db/init.sql` + endpoint `/health` với PostgreSQL `pgvector:pg16`.
+  - **Frontend**: Chạy `npm ci`, `npx tsc --noEmit` và `npm run build`.
+  - **Docker**: Kiểm tra cấu hình `docker-compose.yml`, `docker-compose.prod.yml` và build thử cả 2 Docker image.
+- **CD ([`.github/workflows/cd.yml`](.github/workflows/cd.yml))**: Tự động chạy khi `push` lên `main` hoặc tạo tag `v*.*.*`:
+  - **Publish**: Build và đẩy image `backend` & `frontend` lên GitHub Container Registry (`ghcr.io`).
+  - **Deploy (tùy chọn)**: Triển khai lên server qua SSH với [`docker-compose.prod.yml`](docker-compose.prod.yml) khi cấu hình biến và secret trong GitHub Repository (`Settings -> Secrets and variables -> Actions`, environment `production`):
+    - **Variables**: `DEPLOY_ENABLED=true`, `DEPLOY_PATH` (mặc định `/opt/da_hmnc`), `SSH_PORT` (mặc định `22`), `NEXT_PUBLIC_API_URL` (URL API công khai cho frontend).
+    - **Secrets**: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` (cần tạo sẵn file `.env` trên server tại `DEPLOY_PATH` chứa `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, `GEMINI_API_KEY`, v.v.).
