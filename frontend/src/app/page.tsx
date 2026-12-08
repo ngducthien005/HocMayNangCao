@@ -281,7 +281,15 @@ export default function DashboardPage() {
       {/* 12-col Analytics & Announcements */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="rounded-xl border border-[#CBD5E1] bg-white p-5 lg:col-span-7">
-          <GpaTrendChart data={DEMO_GPA_HISTORY} />
+          <GpaTrendChart
+            data={
+              data.gpa_history && data.gpa_history.length > 0
+                ? data.gpa_history
+                : isDemo
+                  ? DEMO_GPA_HISTORY
+                  : []
+            }
+          />
         </div>
 
         <div className="rounded-xl border border-[#CBD5E1] bg-white p-5 lg:col-span-5">

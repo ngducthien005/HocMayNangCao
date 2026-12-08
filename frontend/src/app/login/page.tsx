@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -9,7 +9,12 @@ import {
   ShieldCheck,
   User,
 } from "lucide-react";
-import { login, setAuthSession } from "@/lib/api";
+import {
+  fetchAnnouncements,
+  login,
+  setAuthSession,
+  type AnnouncementDTO,
+} from "@/lib/api";
 import { DEMO_ANNOUNCEMENTS } from "@/lib/demoData";
 
 export default function LoginPage() {
@@ -18,6 +23,25 @@ export default function LoginPage() {
   const [password, setPassword] = useState("password123");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [announcements, setAnnouncements] = useState<AnnouncementDTO[]>(
+    DEMO_ANNOUNCEMENTS.slice(0, 2)
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetchAnnouncements()
+      .then((items) => {
+        if (active && items.length > 0) {
+          setAnnouncements(items.slice(0, 2));
+        }
+      })
+      .catch(() => {
+        // Fallback sang DEMO_ANNOUNCEMENTS khi chưa kết nối được Backend
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -73,7 +97,7 @@ export default function LoginPage() {
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">
               Thông báo nổi bật
             </p>
-            {DEMO_ANNOUNCEMENTS.slice(0, 2).map((ann) => (
+            {announcements.map((ann) => (
               <div
                 key={ann.id}
                 className="rounded-xl border border-white/15 bg-white/10 p-4"

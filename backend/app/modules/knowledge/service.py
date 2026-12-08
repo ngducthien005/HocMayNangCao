@@ -1,5 +1,6 @@
 from io import BytesIO
 from fastapi import HTTPException, UploadFile
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.knowledge.models import DocumentChunkModel
@@ -114,6 +115,26 @@ class KnowledgeService:
     def delete_document(self, db: Session, document_id: int) -> None:
         if not self.repo.delete_document(db, document_id):
             raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
+
+    async def backfill_missing_embeddings(
+        self, db: Session, force: bool = False
+    ) -> int:
+        """Tính và lưu vector embedding cho các chunk chưa có embedding (hoặc toàn bộ nếu force=True)."""
+        stmt = select(DocumentChunkModel).order_by(DocumentChunkModel.id)
+        if not force:
+            stmt = stmt.where(DocumentChunkModel.embedding.is_(None))
+        chunks = list(db.scalars(stmt))
+        if not chunks:
+            return 0
+
+        ai_client = get_ai_client()
+        for chunk in chunks:
+            text_for_embed = f"{chunk.section_ref or ''} {chunk.content}".strip()
+            chunk.embedding = await ai_client.embed(text_for_embed)
+            db.add(chunk)
+
+        db.commit()
+        return len(chunks)
 
     async def search_chunks(
         self, db: Session, query: str, top_k: int = 4

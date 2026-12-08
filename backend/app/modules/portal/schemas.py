@@ -36,6 +36,12 @@ class GradeItemDTO(BaseModel):
     status: str
 
 
+class GpaHistoryItemDTO(BaseModel):
+    semester: str
+    gpa: float
+    credits: int
+
+
 class StudentTranscriptDTO(BaseModel):
     student_code: str
     full_name: str
@@ -48,6 +54,7 @@ class StudentTranscriptDTO(BaseModel):
     failed_codes: list[str]
     in_progress_codes: list[str]
     grades: list[GradeItemDTO]
+    gpa_history: list[GpaHistoryItemDTO] = []
 
 
 class ScheduleItemDTO(BaseModel):
@@ -98,3 +105,4 @@ class DashboardDTO(BaseModel):
     academic_warning: str | None = None
     announcements: list[AnnouncementDTO]
     upcoming_schedules: list[ScheduleItemDTO]
+    gpa_history: list[GpaHistoryItemDTO] = []

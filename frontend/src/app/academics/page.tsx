@@ -89,32 +89,25 @@ function AcademicsContent() {
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([
-      fetchTranscript(),
-      fetchCurriculum("CNTT-K66"),
-      fetchSchedules(),
-      fetchTuitions(),
-    ]).then(([tRes, cRes, sRes, tuRes]) => {
-      if (!active) return;
-      let anyLive = false;
-      if (tRes.status === "fulfilled") {
-        setTranscript(tRes.value);
-        anyLive = true;
-      }
-      if (cRes.status === "fulfilled") {
-        setCurriculum(cRes.value);
-        anyLive = true;
-      }
-      if (sRes.status === "fulfilled") {
-        setSchedules(sRes.value);
-        anyLive = true;
-      }
-      if (tuRes.status === "fulfilled") {
-        setTuitions(tuRes.value);
-        anyLive = true;
-      }
-      setIsDemo(!anyLive);
-    });
+    fetchTranscript()
+      .then((tData) => {
+        if (!active) return;
+        setTranscript(tData);
+        setIsDemo(false);
+        return Promise.allSettled([
+          fetchCurriculum(tData.program_code || "CNTT-K66"),
+          fetchSchedules(),
+          fetchTuitions(),
+        ]).then(([cRes, sRes, tuRes]) => {
+          if (!active) return;
+          if (cRes.status === "fulfilled") setCurriculum(cRes.value);
+          if (sRes.status === "fulfilled") setSchedules(sRes.value);
+          if (tuRes.status === "fulfilled") setTuitions(tuRes.value);
+        });
+      })
+      .catch(() => {
+        if (active) setIsDemo(true);
+      });
     return () => {
       active = false;
     };

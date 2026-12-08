@@ -7,6 +7,7 @@ from app.modules.portal.schemas import (
     AnnouncementDTO,
     CreateAnnouncementRequest,
     DashboardDTO,
+    GpaHistoryItemDTO,
     GradeItemDTO,
     ScheduleItemDTO,
     StudentProfileDTO,
@@ -73,6 +74,7 @@ class PortalService:
         weighted_points = 0.0
         graded_credits = 0
         earned_credits = 0
+        sem_stats: dict[str, dict[str, float | int]] = {}
 
         for r in rows:
             course = course_map.get(r.course_id)
@@ -106,10 +108,22 @@ class PortalService:
             if r.gpa_4 is not None and r.status in ("passed", "failed"):
                 weighted_points += float(r.gpa_4) * course.credits
                 graded_credits += course.credits
+                bucket = sem_stats.setdefault(r.semester, {"points": 0.0, "credits": 0})
+                bucket["points"] += float(r.gpa_4) * course.credits
+                bucket["credits"] += course.credits
 
         cpa = round(weighted_points / graded_credits, 2) if graded_credits > 0 else 0.0
         # Loại môn đã học lại đậu khỏi danh sách nợ
         active_failed = [code for code in failed_codes if code not in passed_codes]
+        gpa_history = [
+            GpaHistoryItemDTO(
+                semester=sem,
+                gpa=round(float(stat["points"]) / int(stat["credits"]), 2),
+                credits=int(stat["credits"]),
+            )
+            for sem, stat in sem_stats.items()
+            if int(stat["credits"]) > 0
+        ]
 
         return StudentTranscriptDTO(
             student_code=student.student_code,
@@ -123,6 +137,7 @@ class PortalService:
             failed_codes=active_failed,
             in_progress_codes=in_progress_codes,
             grades=grade_items,
+            gpa_history=gpa_history,
         )
 
     def get_schedules(self, db: Session, user_id: int) -> list[ScheduleItemDTO]:
@@ -217,6 +232,7 @@ class PortalService:
             academic_warning=warning,
             announcements=announcements,
             upcoming_schedules=schedules[:5],
+            gpa_history=transcript.gpa_history,
         )
 
     def list_students_admin(self, db: Session) -> list[dict]:

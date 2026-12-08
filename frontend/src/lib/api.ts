@@ -42,6 +42,12 @@ export interface GradeItemDTO {
   status: "passed" | "failed" | "in_progress" | string;
 }
 
+export interface GpaHistoryItemDTO {
+  semester: string;
+  gpa: number;
+  credits: number;
+}
+
 export interface StudentTranscriptDTO {
   student_code: string;
   full_name: string;
@@ -54,6 +60,7 @@ export interface StudentTranscriptDTO {
   failed_codes: string[];
   in_progress_codes: string[];
   grades: GradeItemDTO[];
+  gpa_history?: GpaHistoryItemDTO[];
 }
 
 export interface ScheduleItemDTO {
@@ -104,6 +111,7 @@ export interface DashboardData {
   academic_warning?: string | null;
   announcements: AnnouncementDTO[];
   upcoming_schedules: ScheduleItemDTO[];
+  gpa_history?: GpaHistoryItemDTO[];
 }
 
 export interface CourseDTO {

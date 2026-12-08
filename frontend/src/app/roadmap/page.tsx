@@ -10,11 +10,15 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { recommendRoadmap, type RoadmapResponse } from "@/lib/api";
+import {
+  fetchTranscript,
+  recommendRoadmap,
+  type RoadmapResponse,
+} from "@/lib/api";
 import { computeDemoRoadmap } from "@/lib/demoData";
 import { useAiChat } from "@/components/AiChatContext";
 
-const SIMULATED_OPTIONS = [
+const DEFAULT_SIMULATED_OPTIONS = [
   { code: "IT2020", label: "IT2020 - Lập trình hướng đối tượng (Đang học)" },
   { code: "IT1020", label: "IT1020 - Cấu trúc dữ liệu & Giải thuật (Học lại)" },
 ];
@@ -23,6 +27,9 @@ export default function RoadmapPage() {
   const { openChat } = useAiChat();
   const [maxCredits, setMaxCredits] = useState(18);
   const [preferredFocus, setPreferredFocus] = useState<string>("");
+  const [simulatedOptions, setSimulatedOptions] = useState(
+    DEFAULT_SIMULATED_OPTIONS
+  );
   const [simulatedCodes, setSimulatedCodes] = useState<string[]>(["IT2020"]);
   const [result, setResult] = useState<RoadmapResponse>(() =>
     computeDemoRoadmap({
@@ -57,7 +64,41 @@ export default function RoadmapPage() {
   );
 
   useEffect(() => {
-    void runSimulation(["IT2020"], 18, "");
+    let active = true;
+    fetchTranscript()
+      .then((t) => {
+        if (!active) return;
+        const dynamicOpts: Array<{ code: string; label: string }> = [];
+        for (const g of t.grades) {
+          if (g.status === "in_progress") {
+            dynamicOpts.push({
+              code: g.course_code,
+              label: `${g.course_code} - ${g.course_name} (Đang học)`,
+            });
+          } else if (g.status === "failed" && !t.passed_codes.includes(g.course_code)) {
+            dynamicOpts.push({
+              code: g.course_code,
+              label: `${g.course_code} - ${g.course_name} (Học lại)`,
+            });
+          }
+        }
+        if (dynamicOpts.length > 0) {
+          setSimulatedOptions(dynamicOpts);
+          const initial = t.in_progress_codes.length > 0 ? t.in_progress_codes : [];
+          setSimulatedCodes(initial);
+          void runSimulation(initial, 18, "");
+        } else {
+          setSimulatedOptions([]);
+          setSimulatedCodes([]);
+          void runSimulation([], 18, "");
+        }
+      })
+      .catch(() => {
+        void runSimulation(["IT2020"], 18, "");
+      });
+    return () => {
+      active = false;
+    };
   }, [runSimulation]);
 
   function toggleSimCode(code: string) {
@@ -147,20 +188,26 @@ export default function RoadmapPage() {
               Giả lập (What-If) sẽ qua trong kỳ này
             </p>
             <div className="mt-2 space-y-2">
-              {SIMULATED_OPTIONS.map((opt) => (
-                <label
-                  key={opt.code}
-                  className="flex items-center gap-2.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#0F172A]"
-                >
-                  <input
-                    type="checkbox"
-                    checked={simulatedCodes.includes(opt.code)}
-                    onChange={() => toggleSimCode(opt.code)}
-                    className="h-4 w-4 rounded accent-[#1E3A5F]"
-                  />
-                  <span>{opt.label}</span>
-                </label>
-              ))}
+              {simulatedOptions.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs text-[#475569]">
+                  Không có học phần đang học hoặc nợ môn cần giả lập.
+                </p>
+              ) : (
+                simulatedOptions.map((opt) => (
+                  <label
+                    key={opt.code}
+                    className="flex items-center gap-2.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#0F172A]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={simulatedCodes.includes(opt.code)}
+                      onChange={() => toggleSimCode(opt.code)}
+                      className="h-4 w-4 rounded accent-[#1E3A5F]"
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                ))
+              )}
             </div>
           </div>
         </div>

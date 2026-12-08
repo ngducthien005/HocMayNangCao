@@ -38,9 +38,25 @@ class MockAIClient:
         return [v / norm for v in vec]
 
     async def generate(self, system_prompt: str, user_prompt: str) -> str:
+        # Nếu là prompt RAG có khối tài liệu tham khảo từ DB, trích xuất nội dung sạch để trả lời
+        if "Tài liệu tham khảo:" in user_prompt:
+            _, _, rest = user_prompt.partition("Tài liệu tham khảo:")
+            ref_block, _, _ = rest.partition("\n\nCâu hỏi của sinh viên:")
+            snippets = [
+                line.strip()
+                for line in ref_block.splitlines()
+                if line.strip() and not line.strip().startswith("[Nguồn ")
+            ]
+            if snippets:
+                joined = "\n• ".join(snippets[:3])
+                return (
+                    "Dựa trên tài liệu quy chế lưu trong cơ sở dữ liệu hệ thống:\n"
+                    f"• {joined}\n\n"
+                    "(Phản hồi trích xuất trực tiếp từ kho dữ liệu PostgreSQL; "
+                    "cấu hình GEMINI_API_KEY để tổng hợp bằng LLM.)"
+                )
         return (
-            "[Chế độ demo nội bộ - chưa cấu hình GEMINI_API_KEY] "
-            "Dựa trên dữ liệu hệ thống cung cấp:\n\n"
+            "Tổng hợp theo dữ liệu hệ thống:\n\n"
             f"{user_prompt[:500]}"
         )
 

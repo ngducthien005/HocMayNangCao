@@ -151,26 +151,32 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 
 -- =====================================================================
--- 5. Dữ liệu mẫu khởi tạo (Seed Data)
+-- 5. Dữ liệu thật khởi tạo (Idempotent Seed Data)
 -- =====================================================================
 INSERT INTO programs (code, name, total_required_credits, max_credits_per_term, min_credits_per_term)
 VALUES ('CNTT-K66', 'Công nghệ thông tin (Kỹ sư)', 150, 22, 14)
 ON CONFLICT (code) DO NOTHING;
 
--- Mật khẩu mẫu: "password123" (PBKDF2-SHA256 demo hash format: pbkdf2$...)
+-- Mật khẩu mẫu: "password123"
 INSERT INTO users (username, password_hash, role) VALUES
 ('admin', 'plain$password123', 'admin'),
-('21010001', 'plain$password123', 'student')
+('21010001', 'plain$password123', 'student'),
+('21010042', 'plain$password123', 'student'),
+('22010118', 'plain$password123', 'student')
 ON CONFLICT (username) DO NOTHING;
 
 INSERT INTO students (user_id, student_code, full_name, class_name, cohort, program_id, email, phone, advisor_name, bank_account_masked)
-SELECT u.id, '21010001', 'Nguyễn Minh Tuấn', '66IT3', 'K66', p.id,
-       '21010001@st.huce.edu.vn', '0912345678', 'TS. Trần Văn Hùng', 'VietinBank **** 4821'
-FROM users u, programs p
-WHERE u.username = '21010001' AND p.code = 'CNTT-K66'
+SELECT u.id, s.code, s.name, s.cls, s.cohort, p.id, s.email, s.phone, s.advisor, s.bank
+FROM (VALUES
+  ('21010001', 'Nguyễn Minh Tuấn', '66IT3', 'K66', '21010001@st.huce.edu.vn', '0912345678', 'TS. Trần Văn Hùng', 'VietinBank **** 4821'),
+  ('21010042', 'Trần Thị Lan Anh', '66IT3', 'K66', '21010042@st.huce.edu.vn', '0987654321', 'TS. Trần Văn Hùng', 'BIDV **** 1920'),
+  ('22010118', 'Lê Hoàng Nam', '67IT1', 'K67', '22010118@st.huce.edu.vn', '0934567890', 'ThS. Phạm Quang Minh', 'Techcombank **** 7741')
+) AS s(code, name, cls, cohort, email, phone, advisor, bank)
+JOIN users u ON u.username = s.code
+JOIN programs p ON p.code = 'CNTT-K66'
 ON CONFLICT (student_code) DO NOTHING;
 
--- Các học phần mẫu theo khung CTĐT
+-- Các học phần theo khung CTĐT CNTT-K66
 INSERT INTO courses (program_id, code, name, credits, recommended_semester, is_required, category)
 SELECT p.id, c.code, c.name, c.credits, c.sem, c.req, c.cat
 FROM programs p,
@@ -206,54 +212,142 @@ WHERE (c1.code, c2.code) IN (
 )
 ON CONFLICT DO NOTHING;
 
--- Bảng điểm mẫu cho SV 21010001 (nợ IT1020 để minh họa Rule Engine)
+-- Bảng điểm cho 3 sinh viên (21010001 nợ IT1020 để minh họa Rule Engine)
 INSERT INTO enrollments_grades (student_id, course_id, semester, process_score, final_score, total_score_10, gpa_4, letter_grade, status)
 SELECT s.id, c.id, g.sem, g.proc, g.fin, g.tot, g.gpa4, g.letter, g.st
-FROM students s
-JOIN (VALUES
-  ('IT1010', '2024-1', 8.5, 8.0, 8.2, 3.5, 'B+', 'passed'),
-  ('MA1010', '2024-1', 7.5, 7.0, 7.2, 3.0, 'B', 'passed'),
-  ('IT1020', '2024-2', 5.0, 3.0, 3.6, 0.0, 'F', 'failed'),
-  ('MA1020', '2024-2', 8.0, 7.5, 7.7, 3.0, 'B', 'passed'),
-  ('IT2020', '2025-1', NULL, NULL, NULL, NULL, NULL, 'in_progress')
-) AS g(code, sem, proc, fin, tot, gpa4, letter, st) ON TRUE
+FROM (VALUES
+  ('21010001', 'IT1010', '2024-1', 8.5, 8.0, 8.2, 3.5, 'B+', 'passed'),
+  ('21010001', 'MA1010', '2024-1', 7.5, 7.0, 7.2, 3.0, 'B', 'passed'),
+  ('21010001', 'IT1020', '2024-2', 5.0, 3.0, 3.6, 0.0, 'F', 'failed'),
+  ('21010001', 'MA1020', '2024-2', 8.0, 7.5, 7.7, 3.0, 'B', 'passed'),
+  ('21010001', 'IT2020', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
+
+  ('21010042', 'IT1010', '2024-1', 9.0, 8.8, 8.9, 4.0, 'A', 'passed'),
+  ('21010042', 'MA1010', '2024-1', 8.0, 8.5, 8.3, 3.5, 'B+', 'passed'),
+  ('21010042', 'IT1020', '2024-2', 8.5, 8.2, 8.3, 3.5, 'B+', 'passed'),
+  ('21010042', 'MA1020', '2024-2', 8.0, 7.8, 7.9, 3.0, 'B', 'passed'),
+  ('21010042', 'IT2010', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
+  ('21010042', 'IT2020', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
+
+  ('22010118', 'IT1010', '2024-2', 7.5, 7.5, 7.5, 3.0, 'B', 'passed'),
+  ('22010118', 'MA1010', '2024-2', 6.5, 6.0, 6.2, 2.0, 'C', 'passed'),
+  ('22010118', 'IT1020', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress')
+) AS g(student_code, code, sem, proc, fin, tot, gpa4, letter, st)
+JOIN students s ON s.student_code = g.student_code
 JOIN courses c ON c.code = g.code
-WHERE s.student_code = '21010001'
 ON CONFLICT DO NOTHING;
 
+-- Thời khóa biểu & Lịch thi học kỳ 2025-1
 INSERT INTO schedules (program_id, course_id, semester, schedule_type, day_of_week, period_range, room, lecturer, exam_date)
-SELECT p.id, c.id, '2025-1', s.stype, s.dow, s.per, s.room, s.lec, s.edate
+SELECT p.id, c.id, s.semester, s.stype, s.dow, s.per, s.room, s.lec, s.edate
 FROM programs p
 JOIN (VALUES
-  ('IT2020', 'class', 'Thứ 2', 'Tiết 1-3 (06:45-09:15)', 'H1-302', 'ThS. Phạm Quang Minh', NULL::date),
-  ('IT2020', 'exam', 'Thứ 6', 'Ca 1 (07:30-09:00)', 'H2-204', 'Phòng Khảo thí', DATE '2026-01-16')
-) AS s(code, stype, dow, per, room, lec, edate) ON TRUE
+  ('IT2020', '2025-1', 'class', 'Thứ 2', 'Tiết 1-3 (06:45-09:15)', 'H1-302', 'ThS. Phạm Quang Minh', NULL::date),
+  ('IT2010', '2025-1', 'class', 'Thứ 4', 'Tiết 4-6 (09:25-11:55)', 'H1-405', 'TS. Nguyễn Thu Hà', NULL::date),
+  ('IT3030', '2025-1', 'class', 'Thứ 5', 'Tiết 7-9 (12:30-15:00)', 'H2-102', 'ThS. Đỗ Văn Long', NULL::date),
+  ('IT2020', '2025-1', 'exam', 'Thứ 6', 'Ca 1 (07:30-09:00)', 'H2-204', 'Phòng Khảo thí', DATE '2026-01-16'),
+  ('IT2010', '2025-1', 'exam', 'Thứ 3', 'Ca 2 (09:30-11:00)', 'H2-301', 'Phòng Khảo thí', DATE '2026-01-20')
+) AS s(code, semester, stype, dow, per, room, lec, edate) ON TRUE
 JOIN courses c ON c.code = s.code
-WHERE p.code = 'CNTT-K66';
+WHERE p.code = 'CNTT-K66'
+  AND NOT EXISTS (
+    SELECT 1 FROM schedules ex
+    WHERE ex.program_id = p.id
+      AND ex.course_id = c.id
+      AND ex.semester = s.semester
+      AND ex.schedule_type = s.stype
+  );
 
-INSERT INTO announcements (title, category, content, is_pinned) VALUES
-('Kế hoạch đăng ký học phần học kỳ 2 năm học 2025-2026', 'Đào tạo',
- 'Sinh viên kiểm tra khung CTĐT, hoàn thành học phí và đăng ký học phần từ 08:00 ngày 15/12/2025 đến 17:00 ngày 22/12/2025.', TRUE),
-('Thông báo xét cấp học bổng khuyến khích học tập kỳ 2025-1', 'Công tác sinh viên',
- 'Điều kiện xét học bổng: đạt tối thiểu 15 tín chỉ/kỳ, GPA >= 3.2 (Khá) hoặc >= 3.6 (Giỏi), điểm rèn luyện từ Tốt trở lên.', TRUE),
-('Lịch thi kết thúc học phần đợt 1 học kỳ 2025-1', 'Khảo thí',
- 'Sinh viên xem chi tiết phòng thi và số báo danh tại mục Học tập -> Lịch thi trước ngày thi tối thiểu 7 ngày.', FALSE);
+-- Thông báo Phòng Đào tạo
+INSERT INTO announcements (title, category, content, is_pinned, published_at)
+SELECT a.title, a.category, a.content, a.is_pinned, a.published_at
+FROM (VALUES
+  ('Kế hoạch đăng ký học phần học kỳ 2 năm học 2025-2026', 'Đào tạo',
+   'Sinh viên kiểm tra khung CTĐT, hoàn thành học phí và đăng ký học phần từ 08:00 ngày 15/12/2025 đến 17:00 ngày 22/12/2025.', TRUE, TIMESTAMPTZ '2025-12-01 08:00:00+00'),
+  ('Thông báo xét cấp học bổng khuyến khích học tập kỳ 2025-1', 'Công tác sinh viên',
+   'Điều kiện xét học bổng: đạt tối thiểu 15 tín chỉ/kỳ, GPA >= 3.20 (Khá) hoặc >= 3.60 (Giỏi), điểm rèn luyện từ Tốt trở lên.', TRUE, TIMESTAMPTZ '2025-11-28 09:00:00+00'),
+  ('Lịch thi kết thúc học phần đợt 1 học kỳ 2025-1', 'Khảo thí',
+   'Sinh viên xem chi tiết phòng thi và số báo danh tại mục Học tập -> Lịch thi trước ngày thi tối thiểu 7 ngày.', FALSE, TIMESTAMPTZ '2025-11-22 10:30:00+00'),
+  ('Nhắc hoàn thành học phí học kỳ 2 năm học 2025-2026', 'Tài chính',
+   'Sinh viên hoàn thành học phí đúng thời hạn quy định qua cổng thanh toán trực tuyến hoặc tài khoản VietinBank liên kết.', FALSE, TIMESTAMPTZ '2025-11-18 14:00:00+00')
+) AS a(title, category, content, is_pinned, published_at)
+WHERE NOT EXISTS (
+  SELECT 1 FROM announcements ex WHERE ex.title = a.title
+);
 
+-- Công nợ học phí
 INSERT INTO tuitions (student_id, semester, amount_due, amount_paid, status, due_date)
-SELECT id, '2025-1', 8450000, 8450000, 'paid', DATE '2025-10-30'
-FROM students WHERE student_code = '21010001';
+SELECT s.id, t.semester, t.amount_due, t.amount_paid, t.status, t.due_date
+FROM (VALUES
+  ('21010001', '2025-1', 8450000, 8450000, 'paid', DATE '2025-10-30'),
+  ('21010001', '2025-2 (Dự kiến)', 9120000, 0, 'unpaid', DATE '2026-01-25'),
+  ('21010042', '2025-1', 8450000, 8450000, 'paid', DATE '2025-10-30'),
+  ('21010042', '2025-2 (Dự kiến)', 9120000, 4500000, 'partial', DATE '2026-01-25'),
+  ('22010118', '2025-1', 7800000, 7800000, 'paid', DATE '2025-10-30')
+) AS t(student_code, semester, amount_due, amount_paid, status, due_date)
+JOIN students s ON s.student_code = t.student_code
+WHERE NOT EXISTS (
+  SELECT 1 FROM tuitions ex WHERE ex.student_id = s.id AND ex.semester = t.semester
+);
 
--- Tài liệu quy chế mẫu cho RAG (có thể sử dụng keyword search fallback hoặc re-index embedding)
+-- Kho tài liệu quy chế cho RAG
 INSERT INTO documents (title, source_filename, doc_type, status, chunk_count)
-VALUES ('Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ (trích yếu)', 'quy_che_dao_tao_tin_chi.txt', 'Quy chế đào tạo', 'indexed', 2);
+SELECT d.title, d.source_filename, d.doc_type, 'indexed', d.chunk_count
+FROM (VALUES
+  ('Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ (trích yếu)', 'quy_che_dao_tao_tin_chi.txt', 'Quy chế đào tạo', 3),
+  ('Quy định xét cấp học bổng và hỗ trợ sinh viên năm học 2025-2026', 'quy_dinh_hoc_bong_huce.pdf', 'Công tác sinh viên', 2),
+  ('Thông báo thu học phí năm học 2025-2026', 'ke_hoach_thu_hoc_phi_2025_2026.pdf', 'Tài chính', 2)
+) AS d(title, source_filename, doc_type, chunk_count)
+WHERE NOT EXISTS (
+  SELECT 1 FROM documents ex WHERE ex.source_filename = d.source_filename
+);
+
+UPDATE documents SET chunk_count = 3 WHERE source_filename = 'quy_che_dao_tao_tin_chi.txt';
 
 INSERT INTO document_chunks (document_id, chunk_index, section_ref, page_number, content)
 SELECT d.id, ch.idx, ch.sec, ch.pg, ch.txt
-FROM documents d,
-(VALUES
-  (0, 'Điều 14 - Điều kiện xét học bổng khuyến khích học tập', 8,
+FROM (VALUES
+  ('quy_che_dao_tao_tin_chi.txt', 0, 'Điều 14 - Điều kiện xét học bổng khuyến khích học tập', 8,
    'Sinh viên được xét học bổng khuyến khích học tập khi đăng ký và hoàn thành tối thiểu 15 tín chỉ trong học kỳ chính, không có học phần nào bị điểm F trong kỳ xét, điểm trung bình học kỳ từ 3.20 trở lên (loại Khá) hoặc 3.60 trở lên (loại Giỏi), và điểm rèn luyện đạt từ 80 điểm trở lên.'),
-  (1, 'Điều 10 - Đăng ký khối lượng học tập và học phần tiên quyết', 5,
-   'Mỗi học kỳ chính sinh viên được đăng ký tối thiểu 14 tín chỉ và tối đa 22 tín chỉ (trừ học kỳ cuối). Sinh viên bắt buộc phải hoàn thành học phần tiên quyết mới được đăng ký học phần tiếp theo, và được ưu tiên đăng ký học lại các học phần điểm F.')
-) AS ch(idx, sec, pg, txt)
-WHERE d.source_filename = 'quy_che_dao_tao_tin_chi.txt';
+  ('quy_che_dao_tao_tin_chi.txt', 1, 'Điều 10 - Đăng ký khối lượng học tập và học phần tiên quyết', 5,
+   'Mỗi học kỳ chính sinh viên được đăng ký tối thiểu 14 tín chỉ và tối đa 22 tín chỉ (trừ học kỳ cuối). Sinh viên bắt buộc phải hoàn thành học phần tiên quyết mới được đăng ký học phần tiếp theo, và được ưu tiên đăng ký học lại các học phần điểm F.'),
+  ('quy_che_dao_tao_tin_chi.txt', 2, 'Tổng quan Quy chế đào tạo tín chỉ HUCE', 1,
+   'Hệ thống đào tạo theo tín chỉ áp dụng cho sinh viên chính quy Trường Đại học Xây dựng Hà Nội (HUCE). Điểm học phần tính theo thang điểm 10 rồi quy đổi sang thang điểm 4 (A=4.0, B+=3.5, B=3.0, C+=2.5, C=2.0, D+=1.5, D=1.0, F=0.0). Học phần điểm F phải đăng ký học lại.'),
+  ('quy_dinh_hoc_bong_huce.pdf', 0, 'Điều 3 - Tiêu chuẩn xét học bổng Khá, Giỏi, Xuất sắc', 2,
+   'Mức học bổng khuyến khích học tập được xét theo từng học kỳ dựa trên GPA học kỳ và điểm rèn luyện: Loại Khá (GPA >= 3.20, ĐRL >= 80), Loại Giỏi (GPA >= 3.60, ĐRL >= 80), Loại Xuất sắc (GPA >= 3.60, ĐRL >= 90). Không xét sinh viên có môn thi lại hoặc điểm F trong kỳ.'),
+  ('quy_dinh_hoc_bong_huce.pdf', 1, 'Điều 5 - Thời gian nộp hồ sơ miễn giảm học phí & hỗ trợ', 4,
+   'Sinh viên thuộc diện chính sách nộp hồ sơ miễn giảm học phí tại Phòng Công tác Sinh viên trong vòng 30 ngày kể từ đầu học kỳ chính để được cập nhật vào công nợ học phí.'),
+  ('ke_hoach_thu_hoc_phi_2025_2026.pdf', 0, 'Mục 1 - Đơn giá tín chỉ và mức thu học phí 2025-2026', 1,
+   'Học phí học kỳ 2025-1 và 2025-2 của sinh viên chính quy được tính theo số tín chỉ đăng ký thực tế. Sinh viên xem chi tiết số tiền phải nộp và trạng thái thanh toán tại mục Học tập -> Công nợ học phí.'),
+  ('ke_hoach_thu_hoc_phi_2025_2026.pdf', 1, 'Mục 2 - Thời hạn và phương thức nộp học phí', 2,
+   'Sinh viên hoàn thành học phí đúng thời hạn qua cổng thanh toán trực tuyến hoặc tài khoản VietinBank liên kết. Hạn nộp học phí dự kiến học kỳ 2025-2 là ngày 25/01/2026.')
+) AS ch(source_filename, idx, sec, pg, txt)
+JOIN documents d ON d.source_filename = ch.source_filename
+WHERE NOT EXISTS (
+  SELECT 1 FROM document_chunks ex WHERE ex.document_id = d.id AND ex.chunk_index = ch.idx
+);
+
+-- Phiên chat mẫu & log phản hồi AI để Admin theo dõi trên dữ liệu thật
+INSERT INTO chat_sessions (user_id, title)
+SELECT u.id, 'Tra cứu học phí & quy chế tín chỉ'
+FROM users u
+WHERE u.username = '21010001'
+  AND NOT EXISTS (SELECT 1 FROM chat_sessions ex WHERE ex.user_id = u.id);
+
+INSERT INTO chat_messages (session_id, role, content, citations_json, feedback, feedback_note)
+SELECT cs.id, 'user', 'Đơn giá một tín chỉ ngành CNTT năm học 2025-2026 là bao nhiêu?', '[]'::jsonb, NULL, NULL
+FROM chat_sessions cs
+JOIN users u ON u.id = cs.user_id
+WHERE u.username = '21010001'
+  AND NOT EXISTS (SELECT 1 FROM chat_messages ex WHERE ex.session_id = cs.id AND ex.role = 'user');
+
+INSERT INTO chat_messages (session_id, role, content, citations_json, feedback, feedback_note)
+SELECT cs.id, 'assistant',
+       'Học phí tín chỉ khối ngành Kỹ thuật Công nghệ năm học 2025-2026 áp dụng theo biểu phí ban hành của Nhà trường và được tính theo số tín chỉ đăng ký thực tế.',
+       '[{"document_title": "Thông báo thu học phí năm học 2025-2026", "source_filename": "ke_hoach_thu_hoc_phi_2025_2026.pdf", "section_ref": "Mục 1 - Đơn giá tín chỉ và mức thu học phí 2025-2026", "page_number": 1, "excerpt": "Học phí học kỳ 2025-1 và 2025-2 của sinh viên chính quy được tính theo số tín chỉ đăng ký thực tế.", "score": 0.86}]'::jsonb,
+       -1,
+       'Sinh viên cần đơn giá cụ thể mỗi tín chỉ của ngành CNTT.'
+FROM chat_sessions cs
+JOIN users u ON u.id = cs.user_id
+WHERE u.username = '21010001'
+  AND NOT EXISTS (SELECT 1 FROM chat_messages ex WHERE ex.session_id = cs.id AND ex.feedback = -1);
