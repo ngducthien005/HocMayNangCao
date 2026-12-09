@@ -3,8 +3,10 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.modules.auth.schemas import (
+    ChangePasswordRequest,
     CurrentUserResponse,
     LoginRequest,
+    MessageResponse,
     RegisterUserRequest,
     TokenResponse,
 )
@@ -33,3 +35,12 @@ def create_user(
     _: Annotated[AuthUser, Depends(require_role(Role.ADMIN))],
 ) -> dict:
     return _service.create_user(db, payload)
+
+
+@router.post("/change-password", response_model=MessageResponse)
+def change_password(
+    payload: ChangePasswordRequest,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> MessageResponse:
+    return _service.change_password(db, user.user_id, payload)

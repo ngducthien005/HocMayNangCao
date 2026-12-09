@@ -30,3 +30,23 @@ class CreateCourseRequest(BaseModel):
     recommended_semester: int = Field(..., ge=1, le=12)
     is_required: bool = True
     category: str = "Chuyên ngành"
+
+
+class UpdateCourseRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    credits: int | None = Field(default=None, ge=1, le=12)
+    recommended_semester: int | None = Field(default=None, ge=1, le=12)
+    is_required: bool | None = None
+    category: str | None = Field(default=None, min_length=2, max_length=60)
+
+
+class PrerequisiteRequest(BaseModel):
+    course_code: str = Field(..., min_length=2, max_length=30)
+    prerequisite_code: str = Field(..., min_length=2, max_length=30)
+
+
+class PrerequisiteResponse(BaseModel):
+    course_id: int
+    course_code: str
+    prerequisite_course_id: int
+    prerequisite_code: str

@@ -8,6 +8,7 @@ from app.modules.portal.router import router as portal_router
 from app.modules.rag_chat.router import router as rag_chat_router
 from app.modules.roadmap.router import router as roadmap_router
 from app.shared.config import get_settings
+from app.shared.middleware import register_middlewares_and_errors
 
 settings = get_settings()
 
@@ -16,6 +17,8 @@ app = FastAPI(
     version="0.1.0",
     description="Modular Monolith API cho Cổng quản lý sinh viên & Trợ lý AI",
 )
+
+register_middlewares_and_errors(app)
 
 origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
 app.add_middleware(

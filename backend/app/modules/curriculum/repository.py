@@ -27,6 +27,12 @@ class CurriculumRepository:
             )
         )
 
+    def get_course_by_id(self, db: Session, course_id: int) -> CourseModel | None:
+        return db.get(CourseModel, course_id)
+
+    def get_course_by_code(self, db: Session, code: str) -> CourseModel | None:
+        return db.scalar(select(CourseModel).where(CourseModel.code == code))
+
     def list_prerequisites_for_courses(
         self, db: Session, course_ids: list[int]
     ) -> list[CoursePrerequisiteModel]:
@@ -64,3 +70,45 @@ class CurriculumRepository:
         db.commit()
         db.refresh(course)
         return course
+
+    def update_course(
+        self, db: Session, course: CourseModel, updates: dict
+    ) -> CourseModel:
+        for key, value in updates.items():
+            setattr(course, key, value)
+        db.add(course)
+        db.commit()
+        db.refresh(course)
+        return course
+
+    def delete_course(self, db: Session, course: CourseModel) -> None:
+        db.delete(course)
+        db.commit()
+
+    def get_prerequisite(
+        self, db: Session, course_id: int, prerequisite_course_id: int
+    ) -> CoursePrerequisiteModel | None:
+        return db.scalar(
+            select(CoursePrerequisiteModel).where(
+                CoursePrerequisiteModel.course_id == course_id,
+                CoursePrerequisiteModel.prerequisite_course_id == prerequisite_course_id,
+            )
+        )
+
+    def add_prerequisite(
+        self, db: Session, course_id: int, prerequisite_course_id: int
+    ) -> CoursePrerequisiteModel:
+        edge = CoursePrerequisiteModel(
+            course_id=course_id,
+            prerequisite_course_id=prerequisite_course_id,
+        )
+        db.add(edge)
+        db.commit()
+        db.refresh(edge)
+        return edge
+
+    def delete_prerequisite(
+        self, db: Session, item: CoursePrerequisiteModel
+    ) -> None:
+        db.delete(item)
+        db.commit()

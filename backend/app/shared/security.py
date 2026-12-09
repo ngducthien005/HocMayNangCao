@@ -27,13 +27,14 @@ def hash_password(raw_password: str) -> str:
 
 
 def verify_password(raw_password: str, stored_hash: str) -> bool:
-    """Hỗ trợ bcrypt và định dạng seed demo plain$... cho môi trường phát triển."""
-    if stored_hash.startswith("plain$"):
-        return hmac.compare_digest(raw_password, stored_hash.removeprefix("plain$"))
+    """Xác thực mật khẩu bằng bcrypt (hỗ trợ sha256$ chỉ cho dữ liệu kiểm thử nếu cần)."""
     if stored_hash.startswith("sha256$"):
         digest = hashlib.sha256(raw_password.encode("utf-8")).hexdigest()
         return hmac.compare_digest(digest, stored_hash.removeprefix("sha256$"))
-    return pwd_context.verify(raw_password, stored_hash)
+    try:
+        return pwd_context.verify(raw_password, stored_hash)
+    except ValueError:
+        return False
 
 
 def create_access_token(subject: str, role: str, user_id: int) -> str:

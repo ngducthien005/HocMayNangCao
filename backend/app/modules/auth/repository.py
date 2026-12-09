@@ -17,3 +17,10 @@ class AuthRepository:
         db.commit()
         db.refresh(user)
         return user
+
+    def update_password(self, db: Session, user: UserModel, password_hash: str) -> UserModel:
+        user.password_hash = password_hash
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user

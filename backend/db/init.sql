@@ -157,12 +157,12 @@ INSERT INTO programs (code, name, total_required_credits, max_credits_per_term, 
 VALUES ('CNTT-K66', 'Công nghệ thông tin (Kỹ sư)', 150, 22, 14)
 ON CONFLICT (code) DO NOTHING;
 
--- Mật khẩu mẫu: "password123"
+-- Mật khẩu mẫu: "password123" (bcrypt hash)
 INSERT INTO users (username, password_hash, role) VALUES
-('admin', 'plain$password123', 'admin'),
-('21010001', 'plain$password123', 'student'),
-('21010042', 'plain$password123', 'student'),
-('22010118', 'plain$password123', 'student')
+('admin', '$2b$12$r/thCJILJ5c4gchxqdTfyu1AvQqH6Bs1a/6KM2C2pM.zJbbPrxrI2', 'admin'),
+('21010001', '$2b$12$r/thCJILJ5c4gchxqdTfyu1AvQqH6Bs1a/6KM2C2pM.zJbbPrxrI2', 'student'),
+('21010042', '$2b$12$r/thCJILJ5c4gchxqdTfyu1AvQqH6Bs1a/6KM2C2pM.zJbbPrxrI2', 'student'),
+('22010118', '$2b$12$r/thCJILJ5c4gchxqdTfyu1AvQqH6Bs1a/6KM2C2pM.zJbbPrxrI2', 'student')
 ON CONFLICT (username) DO NOTHING;
 
 INSERT INTO students (user_id, student_code, full_name, class_name, cohort, program_id, email, phone, advisor_name, bank_account_masked)

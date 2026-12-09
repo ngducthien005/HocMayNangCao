@@ -2,17 +2,22 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  AlertCircle,
   Building2,
   CheckCircle2,
   CreditCard,
   GraduationCap,
+  KeyRound,
+  Lock,
   Mail,
   Phone,
   Save,
   UserCheck,
 } from "lucide-react";
 import {
+  changePassword,
   fetchProfile,
+  getToken,
   updateProfile,
   type StudentProfileDTO,
 } from "@/lib/api";
@@ -25,6 +30,15 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isDemo, setIsDemo] = useState(true);
+
+  const [oldPassword, setOldPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPw, setChangingPw] = useState(false);
+  const [pwFeedback, setPwFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -68,6 +82,64 @@ export default function ProfilePage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwFeedback(null);
+
+    if (newPassword.length < 6) {
+      setPwFeedback({
+        type: "error",
+        text: "Mật khẩu mới phải có ít nhất 6 ký tự.",
+      });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwFeedback({
+        type: "error",
+        text: "Mật khẩu xác nhận không khớp với mật khẩu mới.",
+      });
+      return;
+    }
+    if (newPassword === oldPassword) {
+      setPwFeedback({
+        type: "error",
+        text: "Mật khẩu mới phải khác mật khẩu hiện tại.",
+      });
+      return;
+    }
+
+    setChangingPw(true);
+    const token = getToken();
+    try {
+      if (!token || token === "demo-local-token") {
+        throw new Error("DEMO_MODE");
+      }
+      const res = await changePassword(oldPassword, newPassword);
+      setPwFeedback({ type: "success", text: res.message });
+      setOldPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg === "DEMO_MODE" || isDemo) {
+        setPwFeedback({
+          type: "success",
+          text: "Đã xác nhận đổi mật khẩu ở chế độ Demo cục bộ (đăng nhập Backend thật để lưu DB).",
+        });
+        setOldPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+      } else {
+        setPwFeedback({
+          type: "error",
+          text: msg || "Không thể đổi mật khẩu. Vui lòng kiểm tra lại.",
+        });
+      }
+    } finally {
+      setChangingPw(false);
     }
   }
 
@@ -215,6 +287,113 @@ export default function ProfilePage() {
           </form>
         </section>
       </div>
+
+      {/* Change Password Card */}
+      <section className="rounded-xl border border-[#CBD5E1] bg-white p-6">
+        <div className="flex items-center gap-2 border-b border-[#CBD5E1] pb-3">
+          <KeyRound className="h-5 w-5 text-[#1E3A5F]" aria-hidden="true" />
+          <div>
+            <h2 className="text-base font-semibold text-[#0F172A]">
+              Đổi mật khẩu tài khoản
+            </h2>
+            <p className="text-xs text-[#475569]">
+              Bảo vệ tài khoản Cổng Sinh viên bằng mật khẩu mạnh (tối thiểu 6 ký tự)
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleChangePassword}
+          className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3"
+        >
+          <div>
+            <label
+              htmlFor="oldPassword"
+              className="block text-xs font-semibold text-[#0F172A]"
+            >
+              Mật khẩu hiện tại
+            </label>
+            <div className="relative mt-1.5">
+              <Lock
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#475569]"
+                aria-hidden="true"
+              />
+              <input
+                id="oldPassword"
+                type="password"
+                required
+                value={oldPassword}
+                onChange={(e) => setOldPassword(e.target.value)}
+                className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] py-2 pl-9 pr-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="newPassword"
+              className="block text-xs font-semibold text-[#0F172A]"
+            >
+              Mật khẩu mới
+            </label>
+            <input
+              id="newPassword"
+              type="password"
+              required
+              minLength={6}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="confirmPassword"
+              className="block text-xs font-semibold text-[#0F172A]"
+            >
+              Xác nhận mật khẩu mới
+            </label>
+            <input
+              id="confirmPassword"
+              type="password"
+              required
+              minLength={6}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          {pwFeedback && (
+            <div
+              className={`flex items-start gap-2 rounded-lg border p-3 text-xs md:col-span-3 ${
+                pwFeedback.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-[#15803D]"
+                  : "border-red-200 bg-red-50 text-[#DC2626]"
+              }`}
+            >
+              {pwFeedback.type === "success" ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{pwFeedback.text}</span>
+            </div>
+          )}
+
+          <div className="md:col-span-3">
+            <button
+              type="submit"
+              disabled={changingPw}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A5F] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#162B47] disabled:opacity-50"
+            >
+              <KeyRound className="h-4 w-4" aria-hidden="true" />
+              <span>{changingPw ? "Đang cập nhật..." : "Đổi mật khẩu"}</span>
+            </button>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }

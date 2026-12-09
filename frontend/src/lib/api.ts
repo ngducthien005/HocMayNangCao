@@ -29,6 +29,7 @@ export interface UpdateProfileRequest {
 }
 
 export interface GradeItemDTO {
+  id?: number | null;
   course_id: number;
   course_code: string;
   course_name: string;
@@ -145,6 +146,93 @@ export interface CreateCourseRequest {
   category: string;
 }
 
+export interface UpdateCourseRequest {
+  name?: string;
+  credits?: number;
+  recommended_semester?: number;
+  is_required?: boolean;
+  category?: string;
+}
+
+export interface PrerequisiteResponse {
+  course_id: number;
+  course_code: string;
+  prerequisite_course_id: number;
+  prerequisite_code: string;
+}
+
+export interface AdminCreateStudentRequest {
+  student_code: string;
+  full_name: string;
+  class_name: string;
+  cohort: string;
+  program_code?: string;
+  password?: string;
+  email?: string | null;
+  phone?: string | null;
+  advisor_name?: string | null;
+  bank_account_masked?: string | null;
+}
+
+export interface AdminCreateGradeRequest {
+  student_code: string;
+  course_code: string;
+  semester: string;
+  process_score?: number | null;
+  final_score?: number | null;
+  total_score_10?: number | null;
+  status?: "passed" | "failed" | "in_progress" | null;
+}
+
+export interface AdminUpdateGradeRequest {
+  process_score?: number | null;
+  final_score?: number | null;
+  total_score_10?: number | null;
+  status?: "passed" | "failed" | "in_progress" | null;
+}
+
+export interface AdminCreateScheduleRequest {
+  program_code?: string;
+  course_code: string;
+  semester: string;
+  schedule_type: "class" | "exam";
+  day_of_week: string;
+  period_range: string;
+  room: string;
+  lecturer: string;
+  exam_date?: string | null;
+}
+
+export interface AdminUpdateScheduleRequest {
+  semester?: string;
+  schedule_type?: "class" | "exam";
+  day_of_week?: string;
+  period_range?: string;
+  room?: string;
+  lecturer?: string;
+  exam_date?: string | null;
+}
+
+export interface AdminTuitionDTO extends TuitionDTO {
+  student_id: number;
+  student_code: string;
+  student_name: string;
+}
+
+export interface AdminCreateTuitionRequest {
+  student_code: string;
+  semester: string;
+  amount_due: number;
+  amount_paid?: number;
+  due_date?: string | null;
+}
+
+export interface AdminUpdateTuitionRequest {
+  amount_due?: number;
+  amount_paid?: number;
+  due_date?: string | null;
+}
+
 export interface RoadmapRecommendRequest {
   simulated_passed_codes: string[];
   max_credits?: number | null;
@@ -238,7 +326,9 @@ export interface AdminStudentDTO {
   full_name: string;
   class_name: string;
   cohort: string;
+  program_code?: string | null;
   email?: string | null;
+  phone?: string | null;
 }
 
 export function getToken(): string | null {
@@ -282,8 +372,20 @@ export async function apiFetch<T>(
   }
   const res = await fetch(`${API_URL}${path}`, { ...options, headers });
   if (!res.ok) {
+    if (res.status === 401 && token && token !== "demo-local-token") {
+      clearAuthSession();
+    }
     const errText = await res.text();
-    throw new Error(errText || `HTTP ${res.status}`);
+    let message = errText || `HTTP ${res.status}`;
+    try {
+      const parsed = JSON.parse(errText) as { detail?: string };
+      if (parsed && typeof parsed.detail === "string") {
+        message = parsed.detail;
+      }
+    } catch {
+      // keep raw error text
+    }
+    throw new Error(message);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -296,6 +398,16 @@ export async function login(
   return apiFetch<AuthLoginResponse>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ username, password }),
+  });
+}
+
+export function changePassword(
+  oldPassword: string,
+  newPassword: string
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>("/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
   });
 }
 
@@ -343,6 +455,94 @@ export function fetchAdminStudents(): Promise<AdminStudentDTO[]> {
   return apiFetch<AdminStudentDTO[]>("/portal/admin/students");
 }
 
+export function createAdminStudent(
+  payload: AdminCreateStudentRequest
+): Promise<AdminStudentDTO> {
+  return apiFetch<AdminStudentDTO>("/portal/admin/students", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchAdminStudentTranscript(
+  studentCode: string
+): Promise<StudentTranscriptDTO> {
+  return apiFetch<StudentTranscriptDTO>(
+    `/portal/admin/students/${encodeURIComponent(studentCode)}/transcript`
+  );
+}
+
+export function createAdminGrade(
+  payload: AdminCreateGradeRequest
+): Promise<GradeItemDTO> {
+  return apiFetch<GradeItemDTO>("/portal/admin/grades", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminGrade(
+  gradeId: number,
+  payload: AdminUpdateGradeRequest
+): Promise<GradeItemDTO> {
+  return apiFetch<GradeItemDTO>(`/portal/admin/grades/${gradeId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchAdminSchedules(): Promise<ScheduleItemDTO[]> {
+  return apiFetch<ScheduleItemDTO[]>("/portal/admin/schedules");
+}
+
+export function createAdminSchedule(
+  payload: AdminCreateScheduleRequest
+): Promise<ScheduleItemDTO> {
+  return apiFetch<ScheduleItemDTO>("/portal/admin/schedules", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminSchedule(
+  scheduleId: number,
+  payload: AdminUpdateScheduleRequest
+): Promise<ScheduleItemDTO> {
+  return apiFetch<ScheduleItemDTO>(`/portal/admin/schedules/${scheduleId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAdminSchedule(scheduleId: number): Promise<void> {
+  return apiFetch<void>(`/portal/admin/schedules/${scheduleId}`, {
+    method: "DELETE",
+  });
+}
+
+export function fetchAdminTuitions(): Promise<AdminTuitionDTO[]> {
+  return apiFetch<AdminTuitionDTO[]>("/portal/admin/tuitions");
+}
+
+export function createAdminTuition(
+  payload: AdminCreateTuitionRequest
+): Promise<AdminTuitionDTO> {
+  return apiFetch<AdminTuitionDTO>("/portal/admin/tuitions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminTuition(
+  tuitionId: number,
+  payload: AdminUpdateTuitionRequest
+): Promise<AdminTuitionDTO> {
+  return apiFetch<AdminTuitionDTO>(`/portal/admin/tuitions/${tuitionId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function fetchCurriculum(
   programCode = "CNTT-K66"
 ): Promise<ProgramCurriculumDTO> {
@@ -353,6 +553,48 @@ export function createCourse(payload: CreateCourseRequest): Promise<CourseDTO> {
   return apiFetch<CourseDTO>("/curriculum/courses", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+export function updateCourse(
+  courseId: number,
+  payload: UpdateCourseRequest
+): Promise<CourseDTO> {
+  return apiFetch<CourseDTO>(`/curriculum/courses/${courseId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCourse(courseId: number): Promise<void> {
+  return apiFetch<void>(`/curriculum/courses/${courseId}`, {
+    method: "DELETE",
+  });
+}
+
+export function addPrerequisite(
+  courseCode: string,
+  prerequisiteCode: string
+): Promise<PrerequisiteResponse> {
+  return apiFetch<PrerequisiteResponse>("/curriculum/prerequisites", {
+    method: "POST",
+    body: JSON.stringify({
+      course_code: courseCode,
+      prerequisite_code: prerequisiteCode,
+    }),
+  });
+}
+
+export function removePrerequisite(
+  courseCode: string,
+  prerequisiteCode: string
+): Promise<void> {
+  const qs = new URLSearchParams({
+    course_code: courseCode,
+    prerequisite_code: prerequisiteCode,
+  }).toString();
+  return apiFetch<void>(`/curriculum/prerequisites?${qs}`, {
+    method: "DELETE",
   });
 }
 

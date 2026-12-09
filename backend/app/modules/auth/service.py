@@ -2,7 +2,13 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.modules.auth.repository import AuthRepository
-from app.modules.auth.schemas import LoginRequest, RegisterUserRequest, TokenResponse
+from app.modules.auth.schemas import (
+    ChangePasswordRequest,
+    LoginRequest,
+    MessageResponse,
+    RegisterUserRequest,
+    TokenResponse,
+)
 from app.shared.security import create_access_token, hash_password, verify_password
 
 
@@ -33,3 +39,25 @@ class AuthService:
             role=payload.role,
         )
         return {"user_id": user.id, "username": user.username, "role": user.role}
+
+    def change_password(
+        self, db: Session, user_id: int, payload: ChangePasswordRequest
+    ) -> MessageResponse:
+        user = self.repo.get_by_id(db, user_id)
+        if user is None or not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy tài khoản người dùng.",
+            )
+        if not verify_password(payload.old_password, user.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mật khẩu hiện tại không chính xác.",
+            )
+        if payload.old_password == payload.new_password:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mật khẩu mới phải khác mật khẩu hiện tại.",
+            )
+        self.repo.update_password(db, user, hash_password(payload.new_password))
+        return MessageResponse(message="Đổi mật khẩu thành công.")

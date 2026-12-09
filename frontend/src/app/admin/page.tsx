@@ -1,24 +1,23 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
+  AlertCircle,
   AlertTriangle,
-  BookPlus,
   CheckCircle2,
   Database,
   FileText,
-  Megaphone,
-  Search,
+  ShieldAlert,
   ThumbsDown,
   Trash2,
   Upload,
   Users,
 } from "lucide-react";
 import {
-  createAnnouncement,
-  createCourse,
   deleteKnowledgeDocument,
   fetchAdminStudents,
+  getAuthUser,
   listKnowledgeDocuments,
   listLowQualityFeedback,
   uploadKnowledgeDocument,
@@ -32,6 +31,7 @@ import {
   DEMO_LOW_QUALITY_FEEDBACK,
 } from "@/lib/demoData";
 import { useAiChat } from "@/components/AiChatContext";
+import AdminPortalPanel from "@/components/AdminPortalPanel";
 
 type AdminTab = "knowledge" | "feedback" | "portal";
 
@@ -56,21 +56,14 @@ export default function AdminPage() {
   // FR9 Portal admin state
   const [students, setStudents] =
     useState<AdminStudentDTO[]>(DEMO_ADMIN_STUDENTS);
-  const [studentQuery, setStudentQuery] = useState("");
-  const [annTitle, setAnnTitle] = useState("");
-  const [annCategory, setAnnCategory] = useState("Đào tạo");
-  const [annContent, setAnnContent] = useState("");
-  const [annPinned, setAnnPinned] = useState(true);
-
-  const [courseCode, setCourseCode] = useState("");
-  const [courseName, setCourseName] = useState("");
-  const [courseCredits, setCourseCredits] = useState(3);
-  const [courseSemester, setCourseSemester] = useState(5);
-  const [courseCategory, setCourseCategory] = useState("Chuyên ngành");
-
-  const [toast, setToast] = useState<string | null>(null);
+  const [authRole, setAuthRole] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
+    null
+  );
 
   useEffect(() => {
+    const user = getAuthUser();
+    setAuthRole(user?.role || null);
     Promise.allSettled([
       listKnowledgeDocuments(),
       listLowQualityFeedback(),
@@ -99,16 +92,9 @@ export default function AdminPage() {
     return [...extras, ...feedbackList];
   }, [feedbackList, lowQualityDemoLogs]);
 
-  const filteredStudents = useMemo(() => {
-    const q = studentQuery.trim().toLowerCase();
-    if (!q) return students;
-    return students.filter(
-      (s) =>
-        s.student_code.toLowerCase().includes(q) ||
-        s.full_name.toLowerCase().includes(q) ||
-        s.class_name.toLowerCase().includes(q)
-    );
-  }, [students, studentQuery]);
+  function notify(text: string, isError = false) {
+    setToast({ text, isError });
+  }
 
   async function handleUploadDoc(e: React.FormEvent) {
     e.preventDefault();
@@ -122,7 +108,7 @@ export default function AdminPage() {
         docType
       );
       setDocs((prev) => [created, ...prev]);
-      setToast(`Đã nạp và lập chỉ mục tài liệu "${created.title}".`);
+      notify(`Đã nạp và lập chỉ mục tài liệu "${created.title}".`);
     } catch {
       const demoDoc: DocumentDTO = {
         id: Date.now(),
@@ -134,7 +120,7 @@ export default function AdminPage() {
         created_at: new Date().toISOString(),
       };
       setDocs((prev) => [demoDoc, ...prev]);
-      setToast(`Đã thêm tài liệu "${demoDoc.title}" vào danh mục Demo.`);
+      notify(`Đã thêm tài liệu "${demoDoc.title}" vào danh mục Demo.`);
     } finally {
       setDocTitle("");
       setDocFile(null);
@@ -149,48 +135,7 @@ export default function AdminPage() {
       // fallback demo delete
     }
     setDocs((prev) => prev.filter((d) => d.id !== id));
-    setToast("Đã xóa tài liệu khỏi kho tri thức RAG.");
-  }
-
-  async function handlePublishAnnouncement(e: React.FormEvent) {
-    e.preventDefault();
-    if (!annTitle.trim() || !annContent.trim()) return;
-    try {
-      await createAnnouncement({
-        title: annTitle.trim(),
-        category: annCategory,
-        content: annContent.trim(),
-        is_pinned: annPinned,
-      });
-      setToast("Đã đăng thông báo mới lên Cổng Sinh viên.");
-    } catch {
-      setToast("Đã mô phỏng đăng thông báo thành công (Chế độ Demo).");
-    }
-    setAnnTitle("");
-    setAnnContent("");
-  }
-
-  async function handleCreateCourse(e: React.FormEvent) {
-    e.preventDefault();
-    if (!courseCode.trim() || !courseName.trim()) return;
-    try {
-      await createCourse({
-        program_code: "CNTT-K66",
-        code: courseCode.trim().toUpperCase(),
-        name: courseName.trim(),
-        credits: courseCredits,
-        recommended_semester: courseSemester,
-        is_required: true,
-        category: courseCategory,
-      });
-      setToast(`Đã thêm học phần ${courseCode.toUpperCase()} vào CTĐT CNTT-K66.`);
-    } catch {
-      setToast(
-        `Đã mô phỏng thêm học phần ${courseCode.toUpperCase()} (Chế độ Demo).`
-      );
-    }
-    setCourseCode("");
-    setCourseName("");
+    notify("Đã xóa tài liệu khỏi kho tri thức RAG.");
   }
 
   return (
@@ -202,7 +147,7 @@ export default function AdminPage() {
           </h1>
           <p className="text-sm text-[#475569]">
             Nạp tài liệu quy chế cho RAG, giám sát chất lượng trả lời AI và
-            quản lý danh mục sinh viên/thông báo
+            quản lý toàn diện đào tạo sinh viên
           </p>
         </div>
         {isDemo && (
@@ -212,10 +157,37 @@ export default function AdminPage() {
         )}
       </div>
 
+      {authRole === "student" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <div className="flex items-center gap-2 font-medium">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-[#A16207]" aria-hidden="true" />
+            <span>
+              Tài khoản hiện tại không có quyền Quản trị viên (admin) — các thao tác ghi vào Backend sẽ bị từ chối (403).
+            </span>
+          </div>
+          <Link
+            href="/login"
+            className="font-semibold text-[#1E3A5F] underline hover:text-[#2563EB]"
+          >
+            Đăng nhập bằng tài khoản admin
+          </Link>
+        </div>
+      )}
+
       {toast && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-[#15803D]">
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{toast}</span>
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold ${
+            toast.isError
+              ? "border-red-200 bg-red-50 text-[#DC2626]"
+              : "border-emerald-200 bg-emerald-50 text-[#15803D]"
+          }`}
+        >
+          {toast.isError ? (
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          <span>{toast.text}</span>
         </div>
       )}
 
@@ -449,198 +421,14 @@ export default function AdminPage() {
         </section>
       )}
 
-      {/* TAB 3: FR9 STUDENTS, ANNOUNCEMENTS, COURSES */}
+      {/* TAB 3: FR9 STUDENTS, CURRICULUM, GRADES, SCHEDULES & TUITIONS */}
       {tab === "portal" && (
-        <div className="space-y-6">
-          {/* Student Directory */}
-          <section className="rounded-xl border border-[#CBD5E1] bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-bold text-[#0F172A]">
-                Danh sách sinh viên ({filteredStudents.length})
-              </h2>
-              <div className="relative w-full sm:w-64">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#475569]"
-                  aria-hidden="true"
-                />
-                <input
-                  type="text"
-                  value={studentQuery}
-                  onChange={(e) => setStudentQuery(e.target.value)}
-                  placeholder="Tìm MSSV, họ tên, lớp..."
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] py-1.5 pl-9 pr-3 text-xs text-[#0F172A]"
-                />
-              </div>
-            </div>
-
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[540px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[#CBD5E1] text-xs font-semibold uppercase text-[#475569]">
-                    <th className="py-2 pr-4">MSSV</th>
-                    <th className="py-2 pr-4">Họ và tên</th>
-                    <th className="py-2 pr-4">Lớp</th>
-                    <th className="py-2 pr-4">Khóa</th>
-                    <th className="py-2">Email</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredStudents.map((s) => (
-                    <tr key={s.id}>
-                      <td className="font-mono-code py-2.5 pr-4 text-xs font-semibold text-[#1E3A5F]">
-                        {s.student_code}
-                      </td>
-                      <td className="py-2.5 pr-4 font-medium text-[#0F172A]">
-                        {s.full_name}
-                      </td>
-                      <td className="py-2.5 pr-4 text-xs">{s.class_name}</td>
-                      <td className="py-2.5 pr-4 text-xs">{s.cohort}</td>
-                      <td className="py-2.5 text-xs text-[#475569]">
-                        {s.email || "-"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Publish Announcement */}
-            <form
-              onSubmit={handlePublishAnnouncement}
-              className="space-y-3 rounded-xl border border-[#CBD5E1] bg-white p-5"
-            >
-              <div className="flex items-center gap-2">
-                <Megaphone className="h-4 w-4 text-[#1E3A5F]" aria-hidden="true" />
-                <h2 className="text-base font-bold text-[#0F172A]">
-                  Đăng thông báo Cổng Sinh viên
-                </h2>
-              </div>
-
-              <input
-                type="text"
-                required
-                value={annTitle}
-                onChange={(e) => setAnnTitle(e.target.value)}
-                placeholder="Tiêu đề thông báo..."
-                className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]"
-              />
-
-              <div className="flex items-center gap-3">
-                <select
-                  value={annCategory}
-                  onChange={(e) => setAnnCategory(e.target.value)}
-                  aria-label="Danh mục thông báo"
-                  className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A]"
-                >
-                  <option value="Đào tạo">Đào tạo</option>
-                  <option value="Công tác sinh viên">Công tác sinh viên</option>
-                  <option value="Khảo thí">Khảo thí</option>
-                  <option value="Tài chính">Tài chính</option>
-                </select>
-                <label className="flex items-center gap-2 text-xs font-medium text-[#0F172A]">
-                  <input
-                    type="checkbox"
-                    checked={annPinned}
-                    onChange={(e) => setAnnPinned(e.target.checked)}
-                    className="h-4 w-4 accent-[#1E3A5F]"
-                  />
-                  Ghim lên đầu trang chủ
-                </label>
-              </div>
-
-              <textarea
-                required
-                rows={3}
-                value={annContent}
-                onChange={(e) => setAnnContent(e.target.value)}
-                placeholder="Nội dung chi tiết thông báo..."
-                className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]"
-              />
-
-              <button
-                type="submit"
-                className="rounded-lg bg-[#1E3A5F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#162B47]"
-              >
-                Phát hành thông báo
-              </button>
-            </form>
-
-            {/* Add Course */}
-            <form
-              onSubmit={handleCreateCourse}
-              className="space-y-3 rounded-xl border border-[#CBD5E1] bg-white p-5"
-            >
-              <div className="flex items-center gap-2">
-                <BookPlus className="h-4 w-4 text-[#1E3A5F]" aria-hidden="true" />
-                <h2 className="text-base font-bold text-[#0F172A]">
-                  Bổ sung học phần vào CTĐT CNTT-K66
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  required
-                  value={courseCode}
-                  onChange={(e) => setCourseCode(e.target.value)}
-                  placeholder="Mã HP (VD: IT4050)"
-                  className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]"
-                />
-                <input
-                  type="text"
-                  required
-                  value={courseCategory}
-                  onChange={(e) => setCourseCategory(e.target.value)}
-                  placeholder="Khối kiến thức"
-                  className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]"
-                />
-              </div>
-
-              <input
-                type="text"
-                required
-                value={courseName}
-                onChange={(e) => setCourseName(e.target.value)}
-                placeholder="Tên học phần tiếng Việt..."
-                className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]"
-              />
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-[#475569]">Số tín chỉ</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={12}
-                    value={courseCredits}
-                    onChange={(e) => setCourseCredits(Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-sm text-[#0F172A]"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-[#475569]">Học kỳ gợi ý</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10}
-                    value={courseSemester}
-                    onChange={(e) => setCourseSemester(Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-sm text-[#0F172A]"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="rounded-lg bg-[#1E3A5F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#162B47]"
-              >
-                Thêm học phần
-              </button>
-            </form>
-          </div>
-        </div>
+        <AdminPortalPanel
+          students={students}
+          setStudents={setStudents}
+          isDemo={isDemo}
+          onNotify={notify}
+        />
       )}
     </div>
   );
