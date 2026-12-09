@@ -9,8 +9,10 @@ import {
   CalendarDays,
   Compass,
   CreditCard,
+  Database,
   FileSpreadsheet,
   GraduationCap,
+  KeyRound,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -18,7 +20,10 @@ import {
   MessageSquareText,
   Search,
   Settings2,
+  ShieldCheck,
+  ThumbsDown,
   UserCheck,
+  Users,
   X,
 } from "lucide-react";
 import { clearAuthSession, getAuthUser } from "@/lib/api";
@@ -90,10 +95,20 @@ export default function PortalShell({
     username: string;
     role: string;
   } | null>(null);
+  const isAdmin = authUser?.role === "admin";
+  const isAdminRedirecting =
+    isAdmin && ["/", "/academics", "/roadmap"].includes(pathname);
 
   useEffect(() => {
-    setAuthUser(getAuthUser());
-  }, [pathname]);
+    const current = getAuthUser();
+    setAuthUser(current);
+    if (
+      current?.role === "admin" &&
+      ["/", "/academics", "/roadmap"].includes(pathname)
+    ) {
+      router.replace("/admin");
+    }
+  }, [pathname, router]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -164,6 +179,7 @@ export default function PortalShell({
                 setMobileMenuOpen(false);
                 openChat();
               }}
+              onNavigate={() => setMobileMenuOpen(false)}
               onLogout={handleLogout}
             />
           </aside>
@@ -184,22 +200,24 @@ export default function PortalShell({
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            <form
-              onSubmit={handleGlobalSearch}
-              className="relative hidden max-w-md flex-1 sm:block"
-            >
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#475569]"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Hỏi nhanh quy chế, học bổng, IT1020 (Enter)..."
-                className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] py-1.5 pl-9 pr-3 text-sm text-[#0F172A] placeholder:text-[#475569] focus:border-[#2563EB] focus:bg-white focus:outline-none"
-              />
-            </form>
+            {!isAdmin && (
+              <form
+                onSubmit={handleGlobalSearch}
+                className="relative hidden max-w-md flex-1 sm:block"
+              >
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#475569]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Hỏi nhanh quy chế, học bổng, IT1020 (Enter)..."
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] py-1.5 pl-9 pr-3 text-sm text-[#0F172A] placeholder:text-[#475569] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                />
+              </form>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -207,7 +225,7 @@ export default function PortalShell({
               HK2 2025-2026
             </span>
 
-            {pathname !== "/admin" && (
+            {!isAdmin && pathname !== "/admin" && (
               <button
                 type="button"
                 onClick={() => openChat()}
@@ -223,19 +241,30 @@ export default function PortalShell({
             )}
 
             <Link
-              href={authUser ? "/profile" : "/login"}
+              href={authUser ? (isAdmin ? "/admin" : "/profile") : "/login"}
               className="inline-flex items-center gap-2 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A] transition-colors duration-150 hover:bg-[#E9EEF5]"
             >
               <span className="h-2 w-2 rounded-full bg-[#15803D]" />
               <span>
                 {authUser ? authUser.username : "SV 21010001 (Demo)"}
               </span>
+              {isAdmin && (
+                <span className="rounded bg-[#1E3A5F]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#1E3A5F]">
+                  Quản trị
+                </span>
+              )}
             </Link>
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-6">
-          {children}
+          {isAdminRedirecting ? (
+            <div className="rounded-xl border border-[#CBD5E1] bg-white p-6 text-sm text-[#475569]">
+              Đang chuyển hướng sang Cổng Quản trị...
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 
@@ -249,93 +278,160 @@ function SidebarContent({
   pathname,
   authUser,
   onOpenCornerChat,
+  onNavigate,
   onLogout,
 }: {
   pathname: string;
   authUser: { username: string; role: string } | null;
   onOpenCornerChat: () => void;
+  onNavigate?: () => void;
   onLogout: () => void;
 }) {
+  const isAdmin = authUser?.role === "admin";
+  const isStudent = authUser?.role === "student";
+
   return (
     <div className="flex h-full flex-col justify-between overflow-y-auto px-3 py-4">
       <div className="space-y-6">
         {/* Brand */}
-        <Link href="/" className="flex items-center gap-3 px-2">
+        <Link
+          href={isAdmin ? "/admin" : "/"}
+          onClick={onNavigate}
+          className="flex items-center gap-3 px-2"
+        >
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/15">
-            <GraduationCap className="h-5 w-5 text-white" aria-hidden="true" />
+            {isAdmin ? (
+              <ShieldCheck className="h-5 w-5 text-white" aria-hidden="true" />
+            ) : (
+              <GraduationCap className="h-5 w-5 text-white" aria-hidden="true" />
+            )}
           </div>
           <div>
             <p className="text-sm font-bold leading-tight text-white">
-              Cổng Sinh viên HUCE
+              {isAdmin ? "Cổng Quản trị HUCE" : "Cổng Sinh viên HUCE"}
             </p>
-            <p className="text-xs text-slate-300">Modular Monolith · AI</p>
+            <p className="text-xs text-slate-300">
+              {isAdmin ? "Quản trị Đào tạo & AI" : "Modular Monolith · AI"}
+            </p>
           </div>
         </Link>
 
-        {/* Group 1: Student Portal */}
-        <nav aria-label="Cổng Sinh viên" className="space-y-1">
-          <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Cổng Sinh viên
-          </p>
-          <React.Suspense fallback={null}>
-            <PortalNavLinks pathname={pathname} />
-          </React.Suspense>
-        </nav>
+        {isAdmin ? (
+          <>
+            {/* Admin Group 1: Quản trị Đào tạo */}
+            <nav aria-label="Quản trị Đào tạo" className="space-y-1">
+              <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Quản trị Đào tạo
+              </p>
+              <React.Suspense fallback={null}>
+                <AdminNavLinks pathname={pathname} onNavigate={onNavigate} />
+              </React.Suspense>
+            </nav>
 
-        {/* Group 2: AI Assistant */}
-        <nav aria-label="Trợ lý AI Học vụ" className="space-y-1">
-          <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Trợ lý AI Học vụ
-          </p>
-          <Link
-            href="/roadmap"
-            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
-              pathname === "/roadmap"
-                ? "bg-white text-[#1E3A5F]"
-                : "text-slate-100 hover:bg-white/10"
-            }`}
-          >
-            <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Lộ trình học tập (FR2-3)</span>
-          </Link>
-          <button
-            type="button"
-            onClick={onOpenCornerChat}
-            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-slate-100 transition-colors duration-150 hover:bg-white/10"
-          >
-            <MessageSquareText className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Hỏi đáp Quy chế (AI)</span>
-          </button>
-          <Link
-            href="/assistant"
-            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
-              pathname === "/assistant"
-                ? "bg-white text-[#1E3A5F]"
-                : "text-slate-100 hover:bg-white/10"
-            }`}
-          >
-            <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Trợ lý AI toàn màn hình</span>
-          </Link>
-        </nav>
+            {/* Admin Group 2: Tài khoản & Kiểm thử */}
+            <nav aria-label="Tài khoản và Kiểm thử" className="space-y-1">
+              <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Tài khoản &amp; Kiểm thử
+              </p>
+              <Link
+                href="/profile"
+                onClick={onNavigate}
+                className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
+                  pathname === "/profile"
+                    ? "bg-white text-[#1E3A5F]"
+                    : "text-slate-100 hover:bg-white/10"
+                }`}
+              >
+                <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Tài khoản &amp; Đổi mật khẩu</span>
+              </Link>
+              <Link
+                href="/assistant"
+                onClick={onNavigate}
+                className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
+                  pathname === "/assistant"
+                    ? "bg-white text-[#1E3A5F]"
+                    : "text-slate-100 hover:bg-white/10"
+                }`}
+              >
+                <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Kiểm thử Trợ lý AI</span>
+              </Link>
+            </nav>
+          </>
+        ) : (
+          <>
+            {/* Group 1: Student Portal */}
+            <nav aria-label="Cổng Sinh viên" className="space-y-1">
+              <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Cổng Sinh viên
+              </p>
+              <React.Suspense fallback={null}>
+                <PortalNavLinks pathname={pathname} onNavigate={onNavigate} />
+              </React.Suspense>
+            </nav>
 
-        {/* Group 3: Admin */}
-        <nav aria-label="Quản trị hệ thống" className="space-y-1">
-          <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Quản trị Đào tạo
-          </p>
-          <Link
-            href="/admin"
-            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
-              pathname === "/admin"
-                ? "bg-white text-[#1E3A5F]"
-                : "text-slate-100 hover:bg-white/10"
-            }`}
-          >
-            <Settings2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Quản trị (FR5, FR6, FR9)</span>
-          </Link>
-        </nav>
+            {/* Group 2: AI Assistant */}
+            <nav aria-label="Trợ lý AI Học vụ" className="space-y-1">
+              <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Trợ lý AI Học vụ
+              </p>
+              <Link
+                href="/roadmap"
+                onClick={onNavigate}
+                className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
+                  pathname === "/roadmap"
+                    ? "bg-white text-[#1E3A5F]"
+                    : "text-slate-100 hover:bg-white/10"
+                }`}
+              >
+                <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Lộ trình học tập (FR2-3)</span>
+              </Link>
+              <button
+                type="button"
+                onClick={onOpenCornerChat}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-slate-100 transition-colors duration-150 hover:bg-white/10"
+              >
+                <MessageSquareText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Hỏi đáp Quy chế (AI)</span>
+              </button>
+              <Link
+                href="/assistant"
+                onClick={onNavigate}
+                className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
+                  pathname === "/assistant"
+                    ? "bg-white text-[#1E3A5F]"
+                    : "text-slate-100 hover:bg-white/10"
+                }`}
+              >
+                <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Trợ lý AI toàn màn hình</span>
+              </Link>
+            </nav>
+
+            {/* Group 3: Admin (hidden for logged-in students) */}
+            {!isStudent && (
+              <nav aria-label="Quản trị hệ thống" className="space-y-1">
+                <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  Quản trị Đào tạo
+                </p>
+                <Link
+                  href="/admin"
+                  onClick={onNavigate}
+                  className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
+                    pathname === "/admin"
+                      ? "bg-white text-[#1E3A5F]"
+                      : "text-slate-100 hover:bg-white/10"
+                  }`}
+                >
+                  <Settings2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Quản trị (FR5, FR6, FR9)</span>
+                </Link>
+              </nav>
+            )}
+          </>
+        )}
       </div>
 
       {/* Footer Session Card */}
@@ -365,6 +461,7 @@ function SidebarContent({
         ) : (
           <Link
             href="/login"
+            onClick={onNavigate}
             className="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#1E3A5F] transition-colors duration-150 hover:bg-slate-100"
           >
             <LogIn className="h-4 w-4" aria-hidden="true" />
@@ -376,7 +473,72 @@ function SidebarContent({
   );
 }
 
-function PortalNavLinks({ pathname }: { pathname: string }) {
+const ADMIN_NAV = [
+  {
+    label: "Kho tài liệu RAG (FR5)",
+    href: "/admin?tab=knowledge",
+    tab: "knowledge",
+    icon: Database,
+  },
+  {
+    label: "Phản hồi AI kém (FR6)",
+    href: "/admin?tab=feedback",
+    tab: "feedback",
+    icon: ThumbsDown,
+  },
+  {
+    label: "Sinh viên & Đào tạo (FR9)",
+    href: "/admin?tab=portal",
+    tab: "portal",
+    icon: Users,
+  },
+];
+
+function AdminNavLinks({
+  pathname,
+  onNavigate,
+}: {
+  pathname: string;
+  onNavigate?: () => void;
+}) {
+  const searchParams = useSearchParams();
+  const rawTab = searchParams.get("tab");
+  const activeTab =
+    rawTab === "feedback" || rawTab === "portal" ? rawTab : "knowledge";
+
+  return (
+    <>
+      {ADMIN_NAV.map((item) => {
+        const Icon = item.icon;
+        const isActive = pathname === "/admin" && activeTab === item.tab;
+
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={onNavigate}
+            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
+              isActive
+                ? "bg-white text-[#1E3A5F]"
+                : "text-slate-100 hover:bg-white/10"
+            }`}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+    </>
+  );
+}
+
+function PortalNavLinks({
+  pathname,
+  onNavigate,
+}: {
+  pathname: string;
+  onNavigate?: () => void;
+}) {
   const searchParams = useSearchParams();
   const activeTab = searchParams.get("tab") || "grades";
 
@@ -393,6 +555,7 @@ function PortalNavLinks({ pathname }: { pathname: string }) {
           <Link
             key={item.href}
             href={item.href}
+            onClick={onNavigate}
             className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 ${
               isActive
                 ? "bg-white text-[#1E3A5F]"

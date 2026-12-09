@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
+  ArrowLeft,
   Building2,
   CheckCircle2,
   CreditCard,
@@ -12,11 +14,13 @@ import {
   Mail,
   Phone,
   Save,
+  ShieldCheck,
   UserCheck,
 } from "lucide-react";
 import {
   changePassword,
   fetchProfile,
+  getAuthUser,
   getToken,
   updateProfile,
   type StudentProfileDTO,
@@ -24,6 +28,11 @@ import {
 import { DEMO_PROFILE } from "@/lib/demoData";
 
 export default function ProfilePage() {
+  const [authUser, setAuthUser] = useState<{
+    username: string;
+    role: string;
+  } | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [profile, setProfile] = useState<StudentProfileDTO>(DEMO_PROFILE);
   const [email, setEmail] = useState(DEMO_PROFILE.email || "");
   const [phone, setPhone] = useState(DEMO_PROFILE.phone || "");
@@ -41,6 +50,16 @@ export default function ProfilePage() {
   } | null>(null);
 
   useEffect(() => {
+    const current = getAuthUser();
+    setAuthUser(current);
+    setAuthChecked(true);
+
+    if (current?.role === "admin") {
+      const token = getToken();
+      setIsDemo(!token || token === "demo-local-token");
+      return;
+    }
+
     let active = true;
     fetchProfile()
       .then((res) => {
@@ -143,15 +162,27 @@ export default function ProfilePage() {
     }
   }
 
+  if (!authChecked) {
+    return (
+      <div className="rounded-xl border border-[#CBD5E1] bg-white p-6 text-sm text-[#475569]">
+        Đang tải thông tin tài khoản...
+      </div>
+    );
+  }
+
+  const isAdmin = authUser?.role === "admin";
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F172A]">
-            Hồ sơ sinh viên (FR7)
+            {isAdmin ? "Tài khoản Quản trị viên" : "Hồ sơ sinh viên (FR7)"}
           </h1>
           <p className="text-sm text-[#475569]">
-            Thông tin hành chính, chương trình đào tạo và liên hệ nhận thông báo học vụ
+            {isAdmin
+              ? "Thông tin phiên đăng nhập quản trị và thiết lập bảo mật tài khoản"
+              : "Thông tin hành chính, chương trình đào tạo và liên hệ nhận thông báo học vụ"}
           </p>
         </div>
         {isDemo && (
@@ -161,7 +192,56 @@ export default function ProfilePage() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {isAdmin ? (
+        <section className="rounded-xl border border-[#CBD5E1] bg-white p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#CBD5E1] pb-4">
+            <div className="flex items-center gap-4">
+              <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#1E3A5F] text-white">
+                <ShieldCheck className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-[#0F172A]">
+                  {authUser.username}
+                </h2>
+                <p className="text-sm text-[#475569]">
+                  Vai trò: <span className="font-semibold text-[#1E3A5F]">Quản trị viên hệ thống (admin)</span>
+                </p>
+              </div>
+            </div>
+
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A5F] px-4 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#162B47]"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Quay lại trang Quản trị</span>
+            </Link>
+          </div>
+
+          <dl className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3.5">
+              <dt className="text-xs font-semibold text-[#475569]">
+                Tên đăng nhập
+              </dt>
+              <dd className="mt-1 font-mono-code text-sm font-semibold text-[#0F172A]">
+                {authUser.username}
+              </dd>
+            </div>
+
+            <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3.5">
+              <dt className="text-xs font-semibold text-[#475569]">
+                Trạng thái kết nối
+              </dt>
+              <dd className="mt-1 text-sm font-semibold text-[#0F172A]">
+                {isDemo
+                  ? "Chế độ Demo cục bộ (chưa kết nối Backend thật)"
+                  : "Đã xác thực với Backend"}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Read-only Academic Identity */}
         <section className="rounded-xl border border-[#CBD5E1] bg-white p-6 lg:col-span-7">
           <div className="flex items-center gap-4 border-b border-[#CBD5E1] pb-4">
@@ -287,6 +367,7 @@ export default function ProfilePage() {
           </form>
         </section>
       </div>
+      )}
 
       {/* Change Password Card */}
       <section className="rounded-xl border border-[#CBD5E1] bg-white p-6">
@@ -297,7 +378,9 @@ export default function ProfilePage() {
               Đổi mật khẩu tài khoản
             </h2>
             <p className="text-xs text-[#475569]">
-              Bảo vệ tài khoản Cổng Sinh viên bằng mật khẩu mạnh (tối thiểu 6 ký tự)
+              {isAdmin
+                ? "Bảo vệ tài khoản Quản trị viên bằng mật khẩu mạnh (tối thiểu 6 ký tự)"
+                : "Bảo vệ tài khoản Cổng Sinh viên bằng mật khẩu mạnh (tối thiểu 6 ký tự)"}
             </p>
           </div>
         </div>

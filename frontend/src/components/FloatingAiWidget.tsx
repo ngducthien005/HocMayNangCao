@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { getAuthUser } from "@/lib/api";
 import { useAiChat } from "@/components/AiChatContext";
 
 const QUICK_PROMPTS = [
@@ -44,8 +45,13 @@ export default function FloatingAiWidget() {
     clearConversation,
   } = useAiChat();
 
+  const [isAdmin, setIsAdmin] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setIsAdmin(getAuthUser()?.role === "admin");
+  }, [pathname]);
 
   useEffect(() => {
     if (isOpen) {
@@ -67,7 +73,7 @@ export default function FloatingAiWidget() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, closeChat]);
 
-  if (pathname === "/login" || pathname === "/admin") {
+  if (pathname === "/login" || pathname === "/admin" || isAdmin) {
     return null;
   }
 

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   AlertTriangle,
@@ -35,9 +36,32 @@ import AdminPortalPanel from "@/components/AdminPortalPanel";
 
 type AdminTab = "knowledge" | "feedback" | "portal";
 
+function normalizeAdminTab(value: string | null): AdminTab {
+  if (value === "feedback" || value === "portal") return value;
+  return "knowledge";
+}
+
 export default function AdminPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="rounded-xl border border-[#CBD5E1] bg-white p-6 text-sm text-[#475569]">
+          Đang tải giao diện quản trị...
+        </div>
+      }
+    >
+      <AdminPageContent />
+    </React.Suspense>
+  );
+}
+
+function AdminPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { lowQualityDemoLogs } = useAiChat();
-  const [tab, setTab] = useState<AdminTab>("knowledge");
+  const [tab, setTab] = useState<AdminTab>(() =>
+    normalizeAdminTab(searchParams.get("tab"))
+  );
   const [isDemo, setIsDemo] = useState(true);
 
   // FR5 Knowledge state
@@ -60,6 +84,15 @@ export default function AdminPage() {
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
     null
   );
+
+  useEffect(() => {
+    setTab(normalizeAdminTab(searchParams.get("tab")));
+  }, [searchParams]);
+
+  function handleSelectTab(nextTab: AdminTab) {
+    setTab(nextTab);
+    router.replace(`/admin?tab=${nextTab}`);
+  }
 
   useEffect(() => {
     const user = getAuthUser();
@@ -208,7 +241,7 @@ export default function AdminPage() {
             <button
               key={item.id}
               type="button"
-              onClick={() => setTab(item.id as AdminTab)}
+              onClick={() => handleSelectTab(item.id as AdminTab)}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors duration-150 ${
                 active
                   ? "bg-[#1E3A5F] text-white"
