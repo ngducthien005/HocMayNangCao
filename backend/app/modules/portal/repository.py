@@ -56,6 +56,16 @@ class PortalRepository:
         db.refresh(item)
         return item
 
+    def update_student(
+        self, db: Session, student: StudentModel, updates: dict
+    ) -> StudentModel:
+        for key, value in updates.items():
+            setattr(student, key, value)
+        db.add(student)
+        db.commit()
+        db.refresh(student)
+        return student
+
     def list_grades_by_student(self, db: Session, student_id: int) -> list[EnrollmentGradeModel]:
         return list(
             db.scalars(
@@ -207,6 +217,25 @@ class PortalRepository:
         db.commit()
         db.refresh(item)
         return item
+
+    def get_announcement_by_id(
+        self, db: Session, announcement_id: int
+    ) -> AnnouncementModel | None:
+        return db.get(AnnouncementModel, announcement_id)
+
+    def update_announcement(
+        self, db: Session, item: AnnouncementModel, updates: dict
+    ) -> AnnouncementModel:
+        for key, value in updates.items():
+            setattr(item, key, value)
+        db.add(item)
+        db.commit()
+        db.refresh(item)
+        return item
+
+    def delete_announcement(self, db: Session, item: AnnouncementModel) -> None:
+        db.delete(item)
+        db.commit()
 
     def list_tuitions_by_student(self, db: Session, student_id: int) -> list[TuitionModel]:
         return list(

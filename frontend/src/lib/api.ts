@@ -93,6 +93,13 @@ export interface CreateAnnouncementRequest {
   is_pinned: boolean;
 }
 
+export interface UpdateAnnouncementRequest {
+  title?: string;
+  category?: string;
+  content?: string;
+  is_pinned?: boolean;
+}
+
 export interface TuitionDTO {
   id: number;
   semester: string;
@@ -168,6 +175,16 @@ export interface AdminCreateStudentRequest {
   cohort: string;
   program_code?: string;
   password?: string;
+  email?: string | null;
+  phone?: string | null;
+  advisor_name?: string | null;
+  bank_account_masked?: string | null;
+}
+
+export interface AdminUpdateStudentRequest {
+  full_name?: string;
+  class_name?: string;
+  cohort?: string;
   email?: string | null;
   phone?: string | null;
   advisor_name?: string | null;
@@ -451,6 +468,22 @@ export function createAnnouncement(
   });
 }
 
+export function updateAnnouncement(
+  announcementId: number,
+  payload: UpdateAnnouncementRequest
+): Promise<AnnouncementDTO> {
+  return apiFetch<AnnouncementDTO>(`/portal/announcements/${announcementId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAnnouncement(announcementId: number): Promise<void> {
+  return apiFetch<void>(`/portal/announcements/${announcementId}`, {
+    method: "DELETE",
+  });
+}
+
 export function fetchAdminStudents(): Promise<AdminStudentDTO[]> {
   return apiFetch<AdminStudentDTO[]>("/portal/admin/students");
 }
@@ -461,6 +494,22 @@ export function createAdminStudent(
   return apiFetch<AdminStudentDTO>("/portal/admin/students", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminStudent(
+  studentId: number,
+  payload: AdminUpdateStudentRequest
+): Promise<AdminStudentDTO> {
+  return apiFetch<AdminStudentDTO>(`/portal/admin/students/${studentId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAdminStudent(studentId: number): Promise<void> {
+  return apiFetch<void>(`/portal/admin/students/${studentId}`, {
+    method: "DELETE",
   });
 }
 

@@ -11,6 +11,7 @@ from app.modules.portal.schemas import (
     AdminTuitionDTO,
     AdminUpdateGradeRequest,
     AdminUpdateScheduleRequest,
+    AdminUpdateStudentRequest,
     AdminUpdateTuitionRequest,
     AnnouncementDTO,
     CreateAnnouncementRequest,
@@ -20,6 +21,7 @@ from app.modules.portal.schemas import (
     StudentProfileDTO,
     StudentTranscriptDTO,
     TuitionDTO,
+    UpdateAnnouncementRequest,
     UpdateProfileRequest,
 )
 from app.modules.portal.service import PortalService
@@ -93,6 +95,25 @@ def create_announcement(
     return _service.create_announcement(db, payload)
 
 
+@router.patch("/announcements/{announcement_id}", response_model=AnnouncementDTO)
+def update_announcement(
+    announcement_id: int,
+    payload: UpdateAnnouncementRequest,
+    db: Annotated[Session, Depends(get_db)],
+    _: Annotated[AuthUser, Depends(require_role(Role.ADMIN))],
+) -> AnnouncementDTO:
+    return _service.update_announcement_admin(db, announcement_id, payload)
+
+
+@router.delete("/announcements/{announcement_id}", status_code=204)
+def delete_announcement(
+    announcement_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    _: Annotated[AuthUser, Depends(require_role(Role.ADMIN))],
+) -> None:
+    _service.delete_announcement_admin(db, announcement_id)
+
+
 @router.get("/admin/students")
 def list_students_admin(
     db: Annotated[Session, Depends(get_db)],
@@ -108,6 +129,25 @@ def create_student_admin(
     _: Annotated[AuthUser, Depends(require_role(Role.ADMIN))],
 ) -> AdminStudentDTO:
     return _service.create_student_admin(db, payload)
+
+
+@router.patch("/admin/students/{student_id}", response_model=AdminStudentDTO)
+def update_student_admin(
+    student_id: int,
+    payload: AdminUpdateStudentRequest,
+    db: Annotated[Session, Depends(get_db)],
+    _: Annotated[AuthUser, Depends(require_role(Role.ADMIN))],
+) -> AdminStudentDTO:
+    return _service.update_student_admin(db, student_id, payload)
+
+
+@router.delete("/admin/students/{student_id}", status_code=204)
+def delete_student_admin(
+    student_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    _: Annotated[AuthUser, Depends(require_role(Role.ADMIN))],
+) -> None:
+    _service.delete_student_admin(db, student_id)
 
 
 @router.get("/admin/students/{student_code}/transcript", response_model=StudentTranscriptDTO)

@@ -16,6 +16,7 @@ from app.modules.portal.schemas import (
     AdminTuitionDTO,
     AdminUpdateGradeRequest,
     AdminUpdateScheduleRequest,
+    AdminUpdateStudentRequest,
     AdminUpdateTuitionRequest,
     AnnouncementDTO,
     CreateAnnouncementRequest,
@@ -26,6 +27,7 @@ from app.modules.portal.schemas import (
     StudentProfileDTO,
     StudentTranscriptDTO,
     TuitionDTO,
+    UpdateAnnouncementRequest,
     UpdateProfileRequest,
 )
 
@@ -240,6 +242,44 @@ class PortalService:
             published_at=created.published_at,
         )
 
+    def update_announcement_admin(
+        self, db: Session, announcement_id: int, payload: UpdateAnnouncementRequest
+    ) -> AnnouncementDTO:
+        item = self.repo.get_announcement_by_id(db, announcement_id)
+        if item is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy thông báo.",
+            )
+        updates: dict = {}
+        if payload.title is not None:
+            updates["title"] = payload.title.strip()
+        if payload.category is not None:
+            updates["category"] = payload.category.strip()
+        if payload.content is not None:
+            updates["content"] = payload.content.strip()
+        if payload.is_pinned is not None:
+            updates["is_pinned"] = payload.is_pinned
+        if updates:
+            item = self.repo.update_announcement(db, item, updates)
+        return AnnouncementDTO(
+            id=item.id,
+            title=item.title,
+            category=item.category,
+            content=item.content,
+            is_pinned=item.is_pinned,
+            published_at=item.published_at,
+        )
+
+    def delete_announcement_admin(self, db: Session, announcement_id: int) -> None:
+        item = self.repo.get_announcement_by_id(db, announcement_id)
+        if item is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy thông báo.",
+            )
+        self.repo.delete_announcement(db, item)
+
     def get_tuitions(self, db: Session, user_id: int) -> list[TuitionDTO]:
         student = self._require_student(db, user_id)
         return [
@@ -339,6 +379,54 @@ class PortalService:
             email=created.email,
             phone=created.phone,
         )
+
+    def update_student_admin(
+        self, db: Session, student_id: int, payload: AdminUpdateStudentRequest
+    ) -> AdminStudentDTO:
+        student = self.repo.get_student_by_id(db, student_id)
+        if student is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy sinh viên.",
+            )
+        updates: dict = {}
+        if payload.full_name is not None:
+            updates["full_name"] = payload.full_name.strip()
+        if payload.class_name is not None:
+            updates["class_name"] = payload.class_name.strip()
+        if payload.cohort is not None:
+            updates["cohort"] = payload.cohort.strip()
+        if payload.email is not None:
+            updates["email"] = payload.email.strip() or None
+        if payload.phone is not None:
+            updates["phone"] = payload.phone.strip() or None
+        if payload.advisor_name is not None:
+            updates["advisor_name"] = payload.advisor_name.strip() or None
+        if payload.bank_account_masked is not None:
+            updates["bank_account_masked"] = payload.bank_account_masked.strip() or None
+
+        if updates:
+            student = self.repo.update_student(db, student, updates)
+        program = self.curriculum_service.get_program_curriculum(db, program_id=student.program_id)
+        return AdminStudentDTO(
+            id=student.id,
+            student_code=student.student_code,
+            full_name=student.full_name,
+            class_name=student.class_name,
+            cohort=student.cohort,
+            program_code=program.code,
+            email=student.email,
+            phone=student.phone,
+        )
+
+    def delete_student_admin(self, db: Session, student_id: int) -> None:
+        student = self.repo.get_student_by_id(db, student_id)
+        if student is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy sinh viên.",
+            )
+        self.auth_service.delete_user(db, student.user_id)
 
     # =====================================================================
     # Admin FR9: Quản lý điểm, thời khóa biểu / lịch thi & học phí

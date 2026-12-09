@@ -61,3 +61,9 @@ class AuthService:
             )
         self.repo.update_password(db, user, hash_password(payload.new_password))
         return MessageResponse(message="Đổi mật khẩu thành công.")
+
+    def delete_user(self, db: Session, user_id: int) -> None:
+        """Public helper để module khác (portal) gỡ tài khoản liên kết khi xóa sinh viên."""
+        user = self.repo.get_by_id(db, user_id)
+        if user is not None:
+            self.repo.delete(db, user)

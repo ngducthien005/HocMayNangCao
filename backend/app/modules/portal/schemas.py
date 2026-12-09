@@ -41,6 +41,16 @@ class AdminStudentDTO(BaseModel):
     phone: str | None = None
 
 
+class AdminUpdateStudentRequest(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    class_name: str | None = Field(default=None, min_length=2, max_length=50)
+    cohort: str | None = Field(default=None, min_length=2, max_length=20)
+    email: str | None = None
+    phone: str | None = None
+    advisor_name: str | None = None
+    bank_account_masked: str | None = None
+
+
 class UpdateProfileRequest(BaseModel):
     email: str | None = None
     phone: str | None = None
@@ -148,6 +158,13 @@ class CreateAnnouncementRequest(BaseModel):
     category: str = Field(default="Đào tạo", max_length=60)
     content: str = Field(..., min_length=5)
     is_pinned: bool = False
+
+
+class UpdateAnnouncementRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=4, max_length=255)
+    category: str | None = Field(default=None, min_length=2, max_length=60)
+    content: str | None = Field(default=None, min_length=5)
+    is_pinned: bool | None = None
 
 
 class TuitionDTO(BaseModel):

@@ -24,3 +24,7 @@ class AuthRepository:
         db.commit()
         db.refresh(user)
         return user
+
+    def delete(self, db: Session, user: UserModel) -> None:
+        db.delete(user)
+        db.commit()
