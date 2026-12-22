@@ -3,13 +3,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Cấu hình dùng chung cho toàn bộ ứng dụng Modular Monolith."""
+    """Cấu hình dùng chung cho Python AI Service (RAG, Knowledge, Roadmap)."""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    app_name: str = "Cổng Quản lý Sinh viên & Trợ lý AI (Modular Monolith)"
+    app_name: str = "Trợ lý AI Học vụ & Kho tri thức RAG (Python AI Service)"
     api_prefix: str = "/api/v1"
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/student_portal_ai"
+    core_api_url: str = "http://localhost:8000"
     jwt_secret_key: str = "change-this-secret-in-production-da-hmnc"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 120

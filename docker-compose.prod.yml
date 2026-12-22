@@ -16,18 +16,15 @@ services:
       timeout: 5s
       retries: 10
 
-  backend:
-    image: ${BACKEND_IMAGE:-ghcr.io/ngducthien005/hocmaynangcao-backend:latest}
-    container_name: da_hmnc_backend
+  core-api:
+    image: ${CORE_API_IMAGE:-ghcr.io/ngducthien005/hocmaynangcao-core-api:latest}
+    container_name: da_hmnc_core_api
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-student_portal_ai}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set in .env}
-      AI_PROVIDER: ${AI_PROVIDER:-mock}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
-      GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-text-embedding-004}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
+      AI_SERVICE_URL: http://ai-service:8001
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
@@ -35,9 +32,38 @@ services:
       test:
         [
           "CMD",
+          "curl",
+          "-fsS",
+          "http://127.0.0.1:8000/health",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ai-service:
+    image: ${AI_SERVICE_IMAGE:-ghcr.io/ngducthien005/hocmaynangcao-ai-service:latest}
+    container_name: da_hmnc_ai_service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-student_portal_ai}
+      CORE_API_URL: http://core-api:8000
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set in .env}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-text-embedding-004}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    healthcheck:
+      test:
+        [
+          "CMD",
           "python",
           "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')",
         ]
       interval: 15s
       timeout: 5s
@@ -53,8 +79,7 @@ services:
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     depends_on:
-      backend:
-        condition: service_healthy
+      - core-api
 
 volumes:
   pg_data:

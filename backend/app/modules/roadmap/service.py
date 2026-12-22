@@ -1,7 +1,3 @@
-from sqlalchemy.orm import Session
-
-from app.modules.curriculum.service import CurriculumService
-from app.modules.portal.service import PortalService
 from app.modules.roadmap.engine import CourseSpec, build_full_roadmap
 from app.modules.roadmap.schemas import (
     RecommendedCourseDTO,
@@ -10,31 +6,27 @@ from app.modules.roadmap.schemas import (
     SemesterPlanDTO,
 )
 from app.shared.ai_client import get_ai_client
+from app.shared.core_api_client import CoreApiClient
 from app.shared.pii import PIIContext, redact_pii
 
 
 class RoadmapService:
     """
     Service của module roadmap:
-    - KHÔNG query trực tiếp bảng của portal/curriculum.
-    - Chỉ gọi qua public service của PortalService & CurriculumService.
+    - KHÔNG truy cập DB trực tiếp bảng của portal/curriculum.
+    - Gọi HTTP nội bộ sang C# CoreApi (chuyển tiếp Bearer token JWT).
     - Ẩn danh PII trước khi gọi LLM diễn giải.
     """
 
-    def __init__(
-        self,
-        portal_service: PortalService | None = None,
-        curriculum_service: CurriculumService | None = None,
-    ) -> None:
-        self.portal_service = portal_service or PortalService()
-        self.curriculum_service = curriculum_service or CurriculumService()
+    def __init__(self, core_api_client: CoreApiClient | None = None) -> None:
+        self.core_api_client = core_api_client or CoreApiClient()
 
     async def recommend(
-        self, db: Session, user_id: int, payload: RoadmapRecommendRequest
+        self, payload: RoadmapRecommendRequest, auth_header: str
     ) -> RoadmapResponse:
-        transcript = self.portal_service.get_student_transcript(db, user_id)
-        curriculum = self.curriculum_service.get_program_curriculum(
-            db, program_id=transcript.program_id
+        transcript = await self.core_api_client.get_student_transcript(auth_header)
+        curriculum = await self.core_api_client.get_program_curriculum(
+            transcript.program_code, auth_header
         )
 
         max_credits = payload.max_credits or curriculum.max_credits_per_term
@@ -51,7 +43,7 @@ class RoadmapService:
             for c in curriculum.courses
         ]
 
-        simulated_set = set(payload.simulated_passed_codes) | set(transcript.in_progress_codes)
+        simulated_set = set(payload.simulated_passed_codes)
         result = build_full_roadmap(
             courses=course_specs,
             passed_codes=set(transcript.passed_codes),

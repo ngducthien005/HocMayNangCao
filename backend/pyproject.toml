@@ -1,7 +1,7 @@
 [project]
-name = "student-portal-ai-backend"
+name = "student-portal-ai-service"
 version = "0.1.0"
-description = "Modular Monolith FastAPI backend for Student Management Portal + AI Assistant"
+description = "Python FastAPI AI Service (RAG Chatbot, Knowledge pgvector, Roadmap AI)"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115.6",
@@ -13,8 +13,6 @@ dependencies = [
   "pydantic>=2.10.3",
   "pydantic-settings>=2.6.1",
   "python-jose[cryptography]>=3.3.0",
-  "passlib[bcrypt]>=1.7.4",
-  "bcrypt==4.0.1",
   "python-multipart>=0.0.19",
   "httpx>=0.28.1",
   "pymupdf>=1.25.1",

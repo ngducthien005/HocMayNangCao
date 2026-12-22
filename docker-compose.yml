@@ -17,19 +17,40 @@ services:
       timeout: 5s
       retries: 10
 
-  backend:
+  core-api:
     build:
-      context: ./backend
+      context: ./core-api
       dockerfile: Dockerfile
-    container_name: da_hmnc_backend
+    container_name: da_hmnc_core_api
     environment:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/student_portal_ai
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-secret-in-production-da-hmnc}
-      AI_PROVIDER: ${AI_PROVIDER:-mock}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
+      AI_SERVICE_URL: http://ai-service:8001
       CORS_ORIGINS: http://localhost:3000
     ports:
       - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ai-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: da_hmnc_ai_service
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/student_portal_ai
+      CORE_API_URL: http://core-api:8000
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-secret-in-production-da-hmnc}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-text-embedding-004}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8001:8001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -44,7 +65,7 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      - backend
+      - core-api
 
 volumes:
   pg_data:

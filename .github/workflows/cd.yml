@@ -28,7 +28,8 @@ jobs:
     name: Build & Push Images to GHCR
     runs-on: ubuntu-latest
     outputs:
-      backend_image: ${{ steps.prep.outputs.backend_image }}
+      core_api_image: ${{ steps.prep.outputs.core_api_image }}
+      ai_service_image: ${{ steps.prep.outputs.ai_service_image }}
       frontend_image: ${{ steps.prep.outputs.frontend_image }}
       image_tag: ${{ steps.prep.outputs.image_tag }}
 
@@ -40,7 +41,8 @@ jobs:
         id: prep
         run: |
           repo_lc="${GITHUB_REPOSITORY,,}"
-          echo "backend_image=${REGISTRY}/${repo_lc}-backend" >> "$GITHUB_OUTPUT"
+          echo "core_api_image=${REGISTRY}/${repo_lc}-core-api" >> "$GITHUB_OUTPUT"
+          echo "ai_service_image=${REGISTRY}/${repo_lc}-ai-service" >> "$GITHUB_OUTPUT"
           echo "frontend_image=${REGISTRY}/${repo_lc}-frontend" >> "$GITHUB_OUTPUT"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             echo "image_tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
@@ -58,24 +60,45 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker metadata (Backend)
-        id: meta_backend
+      - name: Extract Docker metadata (Core API)
+        id: meta_core
         uses: docker/metadata-action@v5
         with:
-          images: ${{ steps.prep.outputs.backend_image }}
+          images: ${{ steps.prep.outputs.core_api_image }}
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha,prefix=sha-
             type=semver,pattern={{version}}
 
-      - name: Build and push Backend image
+      - name: Build and push Core API image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./core-api
+          file: ./core-api/Dockerfile
+          push: true
+          tags: ${{ steps.meta_core.outputs.tags }}
+          labels: ${{ steps.meta_core.outputs.labels }}
+          cache-from: type=gha,scope=core-api
+          cache-to: type=gha,mode=max,scope=core-api
+
+      - name: Extract Docker metadata (AI Service)
+        id: meta_ai
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.prep.outputs.ai_service_image }}
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+
+      - name: Build and push AI Service image
         uses: docker/build-push-action@v6
         with:
           context: ./backend
           file: ./backend/Dockerfile
           push: true
-          tags: ${{ steps.meta_backend.outputs.tags }}
-          labels: ${{ steps.meta_backend.outputs.labels }}
+          tags: ${{ steps.meta_ai.outputs.tags }}
+          labels: ${{ steps.meta_ai.outputs.labels }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
 
@@ -106,8 +129,9 @@ jobs:
         run: |
           {
             echo "### Published Container Images"
-            echo "- Backend: \`${{ steps.prep.outputs.backend_image }}:${{ steps.prep.outputs.image_tag }}\`"
-            echo "- Frontend: \`${{ steps.prep.outputs.frontend_image }}:${{ steps.prep.outputs.image_tag }}\`"
+            echo "- Core API (.NET 10): \`${{ steps.prep.outputs.core_api_image }}:${{ steps.prep.outputs.image_tag }}\`"
+            echo "- AI Service (Python): \`${{ steps.prep.outputs.ai_service_image }}:${{ steps.prep.outputs.image_tag }}\`"
+            echo "- Frontend (Next.js): \`${{ steps.prep.outputs.frontend_image }}:${{ steps.prep.outputs.image_tag }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
@@ -130,7 +154,8 @@ jobs:
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PORT: ${{ vars.SSH_PORT || '22' }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/da_hmnc' }}
-          BACKEND_IMAGE: ${{ needs.publish.outputs.backend_image }}:${{ needs.publish.outputs.image_tag }}
+          CORE_API_IMAGE: ${{ needs.publish.outputs.core_api_image }}:${{ needs.publish.outputs.image_tag }}
+          AI_SERVICE_IMAGE: ${{ needs.publish.outputs.ai_service_image }}:${{ needs.publish.outputs.image_tag }}
           FRONTEND_IMAGE: ${{ needs.publish.outputs.frontend_image }}:${{ needs.publish.outputs.image_tag }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -148,7 +173,8 @@ jobs:
             set -euo pipefail
             cd "${DEPLOY_PATH}"
             echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
-            export BACKEND_IMAGE="${BACKEND_IMAGE}"
+            export CORE_API_IMAGE="${CORE_API_IMAGE}"
+            export AI_SERVICE_IMAGE="${AI_SERVICE_IMAGE}"
             export FRONTEND_IMAGE="${FRONTEND_IMAGE}"
             docker compose -f docker-compose.prod.yml pull
             docker compose -f docker-compose.prod.yml up -d --remove-orphans

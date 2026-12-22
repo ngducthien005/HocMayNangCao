@@ -6,10 +6,7 @@ from sqlalchemy import engine_from_config, pool
 from app.shared.config import get_settings
 from app.shared.database import Base
 
-# Import toàn bộ ORM model của các module để Alembic nhận diện đủ metadata
-from app.modules.auth import models as auth_models  # noqa: F401
-from app.modules.curriculum import models as curriculum_models  # noqa: F401
-from app.modules.portal import models as portal_models  # noqa: F401
+# Import toàn bộ ORM model của AI Service (knowledge, rag_chat) để Alembic nhận diện metadata
 from app.modules.knowledge import models as knowledge_models  # noqa: F401
 from app.modules.rag_chat import models as rag_chat_models  # noqa: F401
 

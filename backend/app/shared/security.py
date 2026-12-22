@@ -1,14 +1,11 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-import hashlib
-import hmac
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 
 from app.shared.config import get_settings
 
@@ -18,26 +15,11 @@ class Role(str, Enum):
     ADMIN = "admin"
 
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def hash_password(raw_password: str) -> str:
-    return pwd_context.hash(raw_password)
-
-
-def verify_password(raw_password: str, stored_hash: str) -> bool:
-    """Xác thực mật khẩu bằng bcrypt (hỗ trợ sha256$ chỉ cho dữ liệu kiểm thử nếu cần)."""
-    if stored_hash.startswith("sha256$"):
-        digest = hashlib.sha256(raw_password.encode("utf-8")).hexdigest()
-        return hmac.compare_digest(digest, stored_hash.removeprefix("sha256$"))
-    try:
-        return pwd_context.verify(raw_password, stored_hash)
-    except ValueError:
-        return False
-
-
 def create_access_token(subject: str, role: str, user_id: int) -> str:
+    """Tạo JWT HS256 (chủ yếu dùng trong kiểm thử; production do C# CoreApi phát hành)."""
     settings = get_settings()
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
     payload = {"sub": subject, "role": role, "uid": user_id, "exp": expire}

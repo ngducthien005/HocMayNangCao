@@ -1,0 +1,711 @@
+using CoreApi.Modules.Auth;
+using CoreApi.Modules.Curriculum;
+using CoreApi.Shared;
+using Microsoft.EntityFrameworkCore;
+
+namespace CoreApi.Modules.Portal;
+
+public sealed class PortalService
+{
+    private readonly AppDbContext _db;
+    private readonly CurriculumService _curriculumService;
+    private readonly AuthService _authService;
+
+    public PortalService(AppDbContext db, CurriculumService curriculumService, AuthService authService)
+    {
+        _db = db;
+        _curriculumService = curriculumService;
+        _authService = authService;
+    }
+
+    private async Task<Student> RequireStudentAsync(int userId, CancellationToken ct)
+    {
+        var student = await _db.Students.FirstOrDefaultAsync(x => x.UserId == userId, ct);
+        return student ?? throw new ApiException(
+            StatusCodes.Status404NotFound,
+            "Không tìm thấy hồ sơ sinh viên cho tài khoản này.");
+    }
+
+    private async Task<Student> RequireStudentByCodeAsync(string studentCode, CancellationToken ct)
+    {
+        var code = studentCode.Trim();
+        var student = await _db.Students.FirstOrDefaultAsync(x => x.StudentCode == code, ct);
+        return student ?? throw new ApiException(
+            StatusCodes.Status404NotFound,
+            $"Không tìm thấy sinh viên mã {code}.");
+    }
+
+    private static GradeItemDto GradeToDto(EnrollmentGrade row, string courseCode, string courseName, int credits) =>
+        new(
+            row.Id,
+            row.CourseId,
+            courseCode,
+            courseName,
+            credits,
+            row.Semester,
+            row.ProcessScore.HasValue ? (double)row.ProcessScore.Value : null,
+            row.FinalScore.HasValue ? (double)row.FinalScore.Value : null,
+            row.TotalScore10.HasValue ? (double)row.TotalScore10.Value : null,
+            row.Gpa4.HasValue ? (double)row.Gpa4.Value : null,
+            row.LetterGrade,
+            row.Status);
+
+    private static ScheduleItemDto ScheduleToDto(Schedule row, string courseCode, string courseName) =>
+        new(
+            row.Id,
+            courseCode,
+            courseName,
+            row.Semester,
+            row.ScheduleType,
+            row.DayOfWeek,
+            row.PeriodRange,
+            row.Room,
+            row.Lecturer,
+            row.ExamDate);
+
+    private static AdminTuitionDto TuitionToAdminDto(Tuition row, Student student) =>
+        new(
+            row.Id,
+            student.Id,
+            student.StudentCode,
+            student.FullName,
+            row.Semester,
+            row.AmountDue,
+            row.AmountPaid,
+            row.Status,
+            row.DueDate);
+
+    private async Task<StudentTranscriptDto> BuildTranscriptAsync(Student student, CancellationToken ct)
+    {
+        var program = await _curriculumService.GetProgramCurriculumAsync(programId: student.ProgramId, ct: ct);
+        var courseMap = program.Courses.ToDictionary(c => c.Id);
+
+        var rows = await _db.EnrollmentsGrades
+            .AsNoTracking()
+            .Where(x => x.StudentId == student.Id)
+            .OrderBy(x => x.Semester)
+            .ThenBy(x => x.Id)
+            .ToListAsync(ct);
+
+        var gradeItems = new List<GradeItemDto>();
+        var passedCodes = new List<string>();
+        var failedCodes = new List<string>();
+        var inProgressCodes = new List<string>();
+        double weightedPoints = 0.0;
+        int gradedCredits = 0;
+        int earnedCredits = 0;
+        var semStats = new Dictionary<string, (double Points, int Credits)>(StringComparer.Ordinal);
+        var semOrder = new List<string>();
+
+        foreach (var r in rows)
+        {
+            if (!courseMap.TryGetValue(r.CourseId, out var course))
+                continue;
+
+            gradeItems.Add(GradeToDto(r, course.Code, course.Name, course.Credits));
+
+            if (r.Status == "passed")
+            {
+                if (!passedCodes.Contains(course.Code))
+                {
+                    passedCodes.Add(course.Code);
+                    earnedCredits += course.Credits;
+                }
+            }
+            else if (r.Status == "failed")
+            {
+                if (!failedCodes.Contains(course.Code))
+                    failedCodes.Add(course.Code);
+            }
+            else if (r.Status == "in_progress")
+            {
+                if (!inProgressCodes.Contains(course.Code))
+                    inProgressCodes.Add(course.Code);
+            }
+
+            if (r.Gpa4.HasValue && r.Status is "passed" or "failed")
+            {
+                var pts = (double)r.Gpa4.Value * course.Credits;
+                weightedPoints += pts;
+                gradedCredits += course.Credits;
+
+                if (!semStats.TryGetValue(r.Semester, out var bucket))
+                {
+                    semOrder.Add(r.Semester);
+                    bucket = (0.0, 0);
+                }
+                semStats[r.Semester] = (bucket.Points + pts, bucket.Credits + course.Credits);
+            }
+        }
+
+        var cpa = gradedCredits > 0 ? Math.Round(weightedPoints / gradedCredits, 2, MidpointRounding.AwayFromZero) : 0.0;
+        var passedSet = passedCodes.ToHashSet(StringComparer.Ordinal);
+        var activeFailed = failedCodes.Where(code => !passedSet.Contains(code)).ToList();
+
+        var gpaHistory = semOrder
+            .Where(sem => semStats[sem].Credits > 0)
+            .Select(sem => new GpaHistoryItemDto(
+                sem,
+                Math.Round(semStats[sem].Points / semStats[sem].Credits, 2, MidpointRounding.AwayFromZero),
+                semStats[sem].Credits))
+            .ToList();
+
+        return new StudentTranscriptDto(
+            student.StudentCode,
+            student.FullName,
+            program.Id,
+            program.Code,
+            cpa,
+            earnedCredits,
+            program.TotalRequiredCredits,
+            passedCodes,
+            activeFailed,
+            inProgressCodes,
+            gradeItems,
+            gpaHistory);
+    }
+
+    public async Task<StudentProfileDto> GetProfileAsync(int userId, CancellationToken ct = default)
+    {
+        var student = await RequireStudentAsync(userId, ct);
+        var program = await _curriculumService.GetProgramCurriculumAsync(programId: student.ProgramId, ct: ct);
+
+        return new StudentProfileDto(
+            student.Id,
+            student.StudentCode,
+            student.FullName,
+            student.ClassName,
+            student.Cohort,
+            program.Id,
+            program.Code,
+            program.Name,
+            student.Email,
+            student.Phone,
+            student.AdvisorName,
+            student.BankAccountMasked);
+    }
+
+    public async Task<StudentProfileDto> UpdateProfileAsync(int userId, UpdateProfileRequest payload, CancellationToken ct = default)
+    {
+        var student = await RequireStudentAsync(userId, ct);
+        if (payload.Email is not null) student.Email = payload.Email;
+        if (payload.Phone is not null) student.Phone = payload.Phone;
+        await _db.SaveChangesAsync(ct);
+
+        return await GetProfileAsync(userId, ct);
+    }
+
+    public async Task<StudentTranscriptDto> GetStudentTranscriptAsync(int userId, CancellationToken ct = default)
+    {
+        var student = await RequireStudentAsync(userId, ct);
+        return await BuildTranscriptAsync(student, ct);
+    }
+
+    public async Task<List<ScheduleItemDto>> GetSchedulesAsync(int userId, CancellationToken ct = default)
+    {
+        var student = await RequireStudentAsync(userId, ct);
+        var courseMap = await _curriculumService.GetCoursesByIdMapAsync(student.ProgramId, ct);
+
+        var rows = await _db.Schedules
+            .AsNoTracking()
+            .Where(x => x.ProgramId == student.ProgramId)
+            .OrderBy(x => x.ScheduleType)
+            .ThenBy(x => x.DayOfWeek)
+            .ToListAsync(ct);
+
+        return rows
+            .Where(s => courseMap.ContainsKey(s.CourseId))
+            .Select(s => ScheduleToDto(s, courseMap[s.CourseId].Code, courseMap[s.CourseId].Name))
+            .ToList();
+    }
+
+    public async Task<List<AnnouncementDto>> GetAnnouncementsAsync(int limit = 20, CancellationToken ct = default)
+    {
+        var rows = await _db.Announcements
+            .AsNoTracking()
+            .OrderByDescending(x => x.IsPinned)
+            .ThenByDescending(x => x.PublishedAt)
+            .Take(limit)
+            .ToListAsync(ct);
+
+        return rows
+            .Select(a => new AnnouncementDto(a.Id, a.Title, a.Category, a.Content, a.IsPinned, a.PublishedAt))
+            .ToList();
+    }
+
+    public async Task<AnnouncementDto> CreateAnnouncementAsync(CreateAnnouncementRequest payload, CancellationToken ct = default)
+    {
+        var item = new Announcement
+        {
+            Title = payload.Title.Trim(),
+            Category = string.IsNullOrWhiteSpace(payload.Category) ? "Đào tạo" : payload.Category.Trim(),
+            Content = payload.Content.Trim(),
+            IsPinned = payload.IsPinned,
+            PublishedAt = DateTimeOffset.UtcNow,
+        };
+        _db.Announcements.Add(item);
+        await _db.SaveChangesAsync(ct);
+
+        return new AnnouncementDto(item.Id, item.Title, item.Category, item.Content, item.IsPinned, item.PublishedAt);
+    }
+
+    public async Task<AnnouncementDto> UpdateAnnouncementAdminAsync(int announcementId, UpdateAnnouncementRequest payload, CancellationToken ct = default)
+    {
+        var item = await _db.Announcements.FirstOrDefaultAsync(x => x.Id == announcementId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy thông báo.");
+
+        if (payload.Title is not null) item.Title = payload.Title.Trim();
+        if (payload.Category is not null) item.Category = payload.Category.Trim();
+        if (payload.Content is not null) item.Content = payload.Content.Trim();
+        if (payload.IsPinned.HasValue) item.IsPinned = payload.IsPinned.Value;
+
+        await _db.SaveChangesAsync(ct);
+        return new AnnouncementDto(item.Id, item.Title, item.Category, item.Content, item.IsPinned, item.PublishedAt);
+    }
+
+    public async Task DeleteAnnouncementAdminAsync(int announcementId, CancellationToken ct = default)
+    {
+        var item = await _db.Announcements.FirstOrDefaultAsync(x => x.Id == announcementId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy thông báo.");
+
+        _db.Announcements.Remove(item);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<List<TuitionDto>> GetTuitionsAsync(int userId, CancellationToken ct = default)
+    {
+        var student = await RequireStudentAsync(userId, ct);
+        var rows = await _db.Tuitions
+            .AsNoTracking()
+            .Where(x => x.StudentId == student.Id)
+            .OrderByDescending(x => x.Semester)
+            .ToListAsync(ct);
+
+        return rows
+            .Select(t => new TuitionDto(t.Id, t.Semester, t.AmountDue, t.AmountPaid, t.Status, t.DueDate))
+            .ToList();
+    }
+
+    public async Task<DashboardDto> GetDashboardAsync(int userId, CancellationToken ct = default)
+    {
+        var profile = await GetProfileAsync(userId, ct);
+        var transcript = await GetStudentTranscriptAsync(userId, ct);
+        var schedules = await GetSchedulesAsync(userId, ct);
+        var announcements = await GetAnnouncementsAsync(limit: 5, ct);
+
+        string? warning = null;
+        if (transcript.FailedCodes.Count > 0)
+        {
+            warning = $"Bạn hiện có {transcript.FailedCodes.Count} học phần chưa đạt ({string.Join(", ", transcript.FailedCodes)}). Nên ưu tiên đăng ký học lại.";
+        }
+
+        return new DashboardDto(
+            profile,
+            transcript.Cpa,
+            transcript.EarnedCredits,
+            transcript.TotalRequiredCredits,
+            transcript.InProgressCodes.Count,
+            transcript.FailedCodes.Count,
+            warning,
+            announcements,
+            schedules.Take(5).ToList(),
+            transcript.GpaHistory);
+    }
+
+    public async Task<List<AdminStudentDto>> ListStudentsAdminAsync(CancellationToken ct = default)
+    {
+        var students = await _db.Students
+            .AsNoTracking()
+            .OrderBy(x => x.StudentCode)
+            .ToListAsync(ct);
+
+        var programCodes = await _db.Programs
+            .AsNoTracking()
+            .ToDictionaryAsync(x => x.Id, x => x.Code, ct);
+
+        return students
+            .Select(s => new AdminStudentDto(
+                s.Id,
+                s.StudentCode,
+                s.FullName,
+                s.ClassName,
+                s.Cohort,
+                programCodes.GetValueOrDefault(s.ProgramId),
+                s.Email,
+                s.Phone))
+            .ToList();
+    }
+
+    public async Task<AdminStudentDto> CreateStudentAdminAsync(AdminCreateStudentRequest payload, CancellationToken ct = default)
+    {
+        var studentCode = payload.StudentCode.Trim();
+        if (await _db.Students.AnyAsync(x => x.StudentCode == studentCode, ct))
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, $"Mã sinh viên {studentCode} đã tồn tại.");
+        }
+
+        var program = await _curriculumService.GetProgramCurriculumAsync(programCode: payload.ProgramCode.Trim(), ct: ct);
+        var userInfo = await _authService.CreateUserAsync(new RegisterUserRequest
+        {
+            Username = studentCode,
+            Password = payload.Password,
+            Role = Roles.Student,
+        }, ct);
+
+        var created = new Student
+        {
+            UserId = userInfo.UserId,
+            StudentCode = studentCode,
+            FullName = payload.FullName.Trim(),
+            ClassName = payload.ClassName.Trim(),
+            Cohort = payload.Cohort.Trim(),
+            ProgramId = program.Id,
+            Email = string.IsNullOrWhiteSpace(payload.Email) ? null : payload.Email.Trim(),
+            Phone = string.IsNullOrWhiteSpace(payload.Phone) ? null : payload.Phone.Trim(),
+            AdvisorName = string.IsNullOrWhiteSpace(payload.AdvisorName) ? null : payload.AdvisorName.Trim(),
+            BankAccountMasked = string.IsNullOrWhiteSpace(payload.BankAccountMasked) ? null : payload.BankAccountMasked.Trim(),
+        };
+        _db.Students.Add(created);
+        await _db.SaveChangesAsync(ct);
+
+        return new AdminStudentDto(
+            created.Id,
+            created.StudentCode,
+            created.FullName,
+            created.ClassName,
+            created.Cohort,
+            program.Code,
+            created.Email,
+            created.Phone);
+    }
+
+    public async Task<AdminStudentDto> UpdateStudentAdminAsync(int studentId, AdminUpdateStudentRequest payload, CancellationToken ct = default)
+    {
+        var student = await _db.Students.FirstOrDefaultAsync(x => x.Id == studentId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy sinh viên.");
+
+        if (payload.FullName is not null) student.FullName = payload.FullName.Trim();
+        if (payload.ClassName is not null) student.ClassName = payload.ClassName.Trim();
+        if (payload.Cohort is not null) student.Cohort = payload.Cohort.Trim();
+        if (payload.Email is not null) student.Email = string.IsNullOrWhiteSpace(payload.Email) ? null : payload.Email.Trim();
+        if (payload.Phone is not null) student.Phone = string.IsNullOrWhiteSpace(payload.Phone) ? null : payload.Phone.Trim();
+        if (payload.AdvisorName is not null) student.AdvisorName = string.IsNullOrWhiteSpace(payload.AdvisorName) ? null : payload.AdvisorName.Trim();
+        if (payload.BankAccountMasked is not null) student.BankAccountMasked = string.IsNullOrWhiteSpace(payload.BankAccountMasked) ? null : payload.BankAccountMasked.Trim();
+
+        await _db.SaveChangesAsync(ct);
+        var program = await _curriculumService.GetProgramCurriculumAsync(programId: student.ProgramId, ct: ct);
+
+        return new AdminStudentDto(
+            student.Id,
+            student.StudentCode,
+            student.FullName,
+            student.ClassName,
+            student.Cohort,
+            program.Code,
+            student.Email,
+            student.Phone);
+    }
+
+    public async Task DeleteStudentAdminAsync(int studentId, CancellationToken ct = default)
+    {
+        var student = await _db.Students.FirstOrDefaultAsync(x => x.Id == studentId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy sinh viên.");
+
+        await _authService.DeleteUserAsync(student.UserId, ct);
+    }
+
+    public async Task<StudentTranscriptDto> GetStudentTranscriptAdminAsync(string studentCode, CancellationToken ct = default)
+    {
+        var student = await RequireStudentByCodeAsync(studentCode, ct);
+        return await BuildTranscriptAsync(student, ct);
+    }
+
+    public async Task<GradeItemDto> CreateGradeAdminAsync(AdminCreateGradeRequest payload, CancellationToken ct = default)
+    {
+        var student = await RequireStudentByCodeAsync(payload.StudentCode, ct);
+        var course = await _curriculumService.GetCourseByCodeAsync(payload.CourseCode, ct);
+        var semester = payload.Semester.Trim();
+
+        var exists = await _db.EnrollmentsGrades.AnyAsync(
+            x => x.StudentId == student.Id && x.CourseId == course.Id && x.Semester == semester, ct);
+        if (exists)
+        {
+            throw new ApiException(
+                StatusCodes.Status409Conflict,
+                $"Sinh viên {student.StudentCode} đã có bản ghi môn {course.Code} ở học kỳ {semester}.");
+        }
+
+        GradeCalculationResult calc;
+        try
+        {
+            calc = PortalRules.CalculateGradeMetrics(
+                payload.ProcessScore,
+                payload.FinalScore,
+                payload.TotalScore10,
+                payload.Status);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ApiException(StatusCodes.Status400BadRequest, ex.Message);
+        }
+
+        var created = new EnrollmentGrade
+        {
+            StudentId = student.Id,
+            CourseId = course.Id,
+            Semester = semester,
+            ProcessScore = payload.ProcessScore,
+            FinalScore = payload.FinalScore,
+            TotalScore10 = calc.TotalScore10,
+            Gpa4 = calc.Gpa4,
+            LetterGrade = calc.LetterGrade,
+            Status = calc.Status,
+        };
+        _db.EnrollmentsGrades.Add(created);
+        await _db.SaveChangesAsync(ct);
+
+        return GradeToDto(created, course.Code, course.Name, course.Credits);
+    }
+
+    public async Task<GradeItemDto> UpdateGradeAdminAsync(int gradeId, AdminUpdateGradeRequest payload, CancellationToken ct = default)
+    {
+        var grade = await _db.EnrollmentsGrades.FirstOrDefaultAsync(x => x.Id == gradeId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy bản ghi điểm.");
+
+        var course = await _curriculumService.GetCourseByIdAsync(grade.CourseId, ct);
+        var newProcess = payload.ProcessScore ?? grade.ProcessScore;
+        var newFinal = payload.FinalScore ?? grade.FinalScore;
+
+        GradeCalculationResult calc;
+        try
+        {
+            calc = PortalRules.CalculateGradeMetrics(
+                newProcess,
+                newFinal,
+                payload.TotalScore10,
+                payload.Status);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ApiException(StatusCodes.Status400BadRequest, ex.Message);
+        }
+
+        grade.ProcessScore = newProcess;
+        grade.FinalScore = newFinal;
+        grade.TotalScore10 = calc.TotalScore10;
+        grade.Gpa4 = calc.Gpa4;
+        grade.LetterGrade = calc.LetterGrade;
+        grade.Status = calc.Status;
+        await _db.SaveChangesAsync(ct);
+
+        return GradeToDto(grade, course.Code, course.Name, course.Credits);
+    }
+
+    public async Task<List<ScheduleItemDto>> ListSchedulesAdminAsync(
+        string? programCode = null,
+        string? semester = null,
+        string? scheduleType = null,
+        CancellationToken ct = default)
+    {
+        var query = _db.Schedules.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(programCode))
+        {
+            var program = await _curriculumService.GetProgramCurriculumAsync(programCode: programCode.Trim(), ct: ct);
+            query = query.Where(x => x.ProgramId == program.Id);
+        }
+        if (!string.IsNullOrWhiteSpace(semester))
+        {
+            var sem = semester.Trim();
+            query = query.Where(x => x.Semester == sem);
+        }
+        if (!string.IsNullOrWhiteSpace(scheduleType))
+        {
+            var st = scheduleType.Trim();
+            query = query.Where(x => x.ScheduleType == st);
+        }
+
+        var rows = await query
+            .OrderByDescending(x => x.Semester)
+            .ThenBy(x => x.ScheduleType)
+            .ThenBy(x => x.Id)
+            .ToListAsync(ct);
+
+        var courseCache = new Dictionary<int, (string Code, string Name)>();
+        var result = new List<ScheduleItemDto>();
+        foreach (var row in rows)
+        {
+            if (!courseCache.TryGetValue(row.CourseId, out var cInfo))
+            {
+                var c = await _curriculumService.GetCourseByIdAsync(row.CourseId, ct);
+                cInfo = (c.Code, c.Name);
+                courseCache[row.CourseId] = cInfo;
+            }
+            result.Add(ScheduleToDto(row, cInfo.Code, cInfo.Name));
+        }
+
+        return result;
+    }
+
+    public async Task<ScheduleItemDto> CreateScheduleAdminAsync(AdminCreateScheduleRequest payload, CancellationToken ct = default)
+    {
+        var program = await _curriculumService.GetProgramCurriculumAsync(programCode: payload.ProgramCode.Trim(), ct: ct);
+        var course = await _curriculumService.GetCourseByCodeAsync(payload.CourseCode, ct);
+
+        if (payload.ScheduleType == "exam" && !payload.ExamDate.HasValue)
+        {
+            throw new ApiException(StatusCodes.Status400BadRequest, "Lịch thi bắt buộc phải có ngày thi (exam_date).");
+        }
+
+        var created = new Schedule
+        {
+            ProgramId = program.Id,
+            CourseId = course.Id,
+            Semester = payload.Semester.Trim(),
+            ScheduleType = payload.ScheduleType,
+            DayOfWeek = payload.DayOfWeek.Trim(),
+            PeriodRange = payload.PeriodRange.Trim(),
+            Room = payload.Room.Trim(),
+            Lecturer = payload.Lecturer.Trim(),
+            ExamDate = payload.ExamDate,
+        };
+        _db.Schedules.Add(created);
+        await _db.SaveChangesAsync(ct);
+
+        return ScheduleToDto(created, course.Code, course.Name);
+    }
+
+    public async Task<ScheduleItemDto> UpdateScheduleAdminAsync(int scheduleId, AdminUpdateScheduleRequest payload, CancellationToken ct = default)
+    {
+        var schedule = await _db.Schedules.FirstOrDefaultAsync(x => x.Id == scheduleId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy lịch học / lịch thi.");
+
+        if (payload.Semester is not null) schedule.Semester = payload.Semester.Trim();
+        if (payload.ScheduleType is not null) schedule.ScheduleType = payload.ScheduleType;
+        if (payload.DayOfWeek is not null) schedule.DayOfWeek = payload.DayOfWeek.Trim();
+        if (payload.PeriodRange is not null) schedule.PeriodRange = payload.PeriodRange.Trim();
+        if (payload.Room is not null) schedule.Room = payload.Room.Trim();
+        if (payload.Lecturer is not null) schedule.Lecturer = payload.Lecturer.Trim();
+        if (payload.ExamDate.HasValue) schedule.ExamDate = payload.ExamDate;
+
+        if (schedule.ScheduleType == "exam" && !schedule.ExamDate.HasValue)
+        {
+            throw new ApiException(StatusCodes.Status400BadRequest, "Lịch thi bắt buộc phải có ngày thi (exam_date).");
+        }
+
+        await _db.SaveChangesAsync(ct);
+        var course = await _curriculumService.GetCourseByIdAsync(schedule.CourseId, ct);
+        return ScheduleToDto(schedule, course.Code, course.Name);
+    }
+
+    public async Task DeleteScheduleAdminAsync(int scheduleId, CancellationToken ct = default)
+    {
+        var schedule = await _db.Schedules.FirstOrDefaultAsync(x => x.Id == scheduleId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy lịch học / lịch thi.");
+
+        _db.Schedules.Remove(schedule);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<List<AdminTuitionDto>> ListTuitionsAdminAsync(
+        string? studentCode = null,
+        string? semester = null,
+        string? statusFilter = null,
+        CancellationToken ct = default)
+    {
+        var query = _db.Tuitions.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(studentCode))
+        {
+            var student = await RequireStudentByCodeAsync(studentCode, ct);
+            query = query.Where(x => x.StudentId == student.Id);
+        }
+        if (!string.IsNullOrWhiteSpace(semester))
+        {
+            var sem = semester.Trim();
+            query = query.Where(x => x.Semester == sem);
+        }
+        if (!string.IsNullOrWhiteSpace(statusFilter))
+        {
+            var st = statusFilter.Trim();
+            query = query.Where(x => x.Status == st);
+        }
+
+        var rows = await query
+            .OrderByDescending(x => x.Semester)
+            .ThenByDescending(x => x.Id)
+            .ToListAsync(ct);
+
+        var studentIds = rows.Select(x => x.StudentId).Distinct().ToList();
+        var students = studentIds.Count == 0
+            ? new Dictionary<int, Student>()
+            : await _db.Students.AsNoTracking()
+                .Where(x => studentIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, ct);
+
+        return rows
+            .Where(r => students.ContainsKey(r.StudentId))
+            .Select(r => TuitionToAdminDto(r, students[r.StudentId]))
+            .ToList();
+    }
+
+    public async Task<AdminTuitionDto> CreateTuitionAdminAsync(AdminCreateTuitionRequest payload, CancellationToken ct = default)
+    {
+        var student = await RequireStudentByCodeAsync(payload.StudentCode, ct);
+
+        string computedStatus;
+        try
+        {
+            computedStatus = PortalRules.ResolveTuitionStatus(payload.AmountDue, payload.AmountPaid);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ApiException(StatusCodes.Status400BadRequest, ex.Message);
+        }
+
+        var created = new Tuition
+        {
+            StudentId = student.Id,
+            Semester = payload.Semester.Trim(),
+            AmountDue = payload.AmountDue,
+            AmountPaid = payload.AmountPaid,
+            Status = computedStatus,
+            DueDate = payload.DueDate,
+        };
+        _db.Tuitions.Add(created);
+        await _db.SaveChangesAsync(ct);
+
+        return TuitionToAdminDto(created, student);
+    }
+
+    public async Task<AdminTuitionDto> UpdateTuitionAdminAsync(int tuitionId, AdminUpdateTuitionRequest payload, CancellationToken ct = default)
+    {
+        var tuition = await _db.Tuitions.FirstOrDefaultAsync(x => x.Id == tuitionId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy khoản học phí.");
+
+        var newDue = payload.AmountDue ?? tuition.AmountDue;
+        var newPaid = payload.AmountPaid ?? tuition.AmountPaid;
+
+        string newStatus;
+        try
+        {
+            newStatus = PortalRules.ResolveTuitionStatus(newDue, newPaid);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ApiException(StatusCodes.Status400BadRequest, ex.Message);
+        }
+
+        tuition.AmountDue = newDue;
+        tuition.AmountPaid = newPaid;
+        tuition.Status = newStatus;
+        if (payload.DueDate.HasValue) tuition.DueDate = payload.DueDate;
+
+        await _db.SaveChangesAsync(ct);
+
+        var student = await _db.Students.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tuition.StudentId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy hồ sơ sinh viên.");
+
+        return TuitionToAdminDto(tuition, student);
+    }
+}
