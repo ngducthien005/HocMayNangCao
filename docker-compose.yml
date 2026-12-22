@@ -10,7 +10,7 @@ services:
       - "5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./backend/ai-service/db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d student_portal_ai"]
       interval: 5s
@@ -19,7 +19,7 @@ services:
 
   core-api:
     build:
-      context: ./core-api
+      context: ./backend/core-api
       dockerfile: Dockerfile
     container_name: da_hmnc_core_api
     environment:
@@ -36,7 +36,7 @@ services:
 
   ai-service:
     build:
-      context: ./backend
+      context: ./backend/ai-service
       dockerfile: Dockerfile
     container_name: da_hmnc_ai_service
     environment:

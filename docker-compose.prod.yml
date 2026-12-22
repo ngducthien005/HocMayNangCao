@@ -9,7 +9,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-student_portal_ai}
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./backend/ai-service/db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-student_portal_ai}"]
       interval: 10s

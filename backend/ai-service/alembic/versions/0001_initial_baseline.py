@@ -1,4 +1,4 @@
-"""Initial schema baseline (aligned with backend/db/init.sql)
+"""Initial schema baseline (aligned with backend/ai-service/db/init.sql)
 
 Revision ID: 0001_initial_baseline
 Revises:
@@ -13,7 +13,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # Lược đồ ban đầu được khởi tạo từ backend/db/init.sql khi dựng PostgreSQL container.
+    # Lược đồ ban đầu được khởi tạo từ backend/ai-service/db/init.sql khi dựng PostgreSQL container.
     # Các thay đổi cột/bảng tiếp theo sẽ được tạo qua `alembic revision --autogenerate`.
     pass
 

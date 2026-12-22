@@ -9,23 +9,24 @@ Hệ thống tách thành **2 dịch vụ Backend** dùng chung PostgreSQL (`pgv
 ```text
 d:\DA_HMNC\
 ├── docker-compose.yml              # PostgreSQL (pgvector) + Core API (.NET 10) + AI Service (Python) + Frontend
-├── core-api/                       # C# ASP.NET Core 10 Web API + YARP Reverse Proxy (:8000)
-│   ├── src/CoreApi/
-│   │   ├── Program.cs              # JWT HS256, SnakeCase JSON, CORS, Swagger /docs, YARP proxy
-│   │   ├── Shared/                 # AppSettings, AppDbContext, PasswordHasher, JwtTokenService, Middleware
-│   │   └── Modules/
-│   │       ├── Auth/               # Đăng nhập MSSV, JWT, RBAC, đổi mật khẩu
-│   │       ├── Curriculum/         # Khung CTĐT, CRUD học phần, tiên quyết & DFS chống chu trình
-│   │       └── Portal/             # Hồ sơ, bảng điểm, CPA, TKB/lịch thi, thông báo, học phí & Admin FR9
-│   └── tests/CoreApi.Tests/        # xUnit unit & integration tests
-├── backend/                        # Python FastAPI AI Service (:8001, entry point: app/main.py)
-│   ├── db/init.sql                 # Schema PostgreSQL + pgvector + dữ liệu mẫu
-│   ├── alembic/                    # Migrations (knowledge & rag_chat)
-│   ├── app/
-│   │   ├── main.py                 # AI Service (chỉ mount roadmap, rag_chat, knowledge)
-│   │   ├── shared/                 # DB session, config, security, ai_client, core_api_client, pii, middleware
-│   │   └── modules/                # Chỉ còn 3 module AI: roadmap, rag_chat, knowledge
-│   └── tests/                      # Unit & integration tests Python AI Service
+├── backend/
+│   ├── core-api/                   # C# ASP.NET Core 10 Web API + YARP Reverse Proxy (:8000)
+│   │   ├── src/CoreApi/
+│   │   │   ├── Program.cs          # JWT HS256, SnakeCase JSON, CORS, Swagger /docs, YARP proxy
+│   │   │   ├── Shared/             # AppSettings, AppDbContext, PasswordHasher, JwtTokenService, Middleware
+│   │   │   └── Modules/
+│   │   │       ├── Auth/           # Đăng nhập MSSV, JWT, RBAC, đổi mật khẩu
+│   │   │       ├── Curriculum/     # Khung CTĐT, CRUD học phần, tiên quyết & DFS chống chu trình
+│   │   │       └── Portal/         # Hồ sơ, bảng điểm, CPA, TKB/lịch thi, thông báo, học phí & Admin FR9
+│   │   └── tests/CoreApi.Tests/    # xUnit unit & integration tests (PostgreSQL)
+│   └── ai-service/                 # Python FastAPI AI Service (:8001, entry point: app/main.py)
+│       ├── db/init.sql             # Schema PostgreSQL + pgvector + dữ liệu mẫu
+│       ├── alembic/                # Migrations (knowledge & rag_chat)
+│       ├── app/
+│       │   ├── main.py             # AI Service (chỉ mount roadmap, rag_chat, knowledge)
+│       │   ├── shared/             # DB session, config, security, ai_client, core_api_client, pii, middleware
+│       │   └── modules/            # Chỉ còn 3 module AI: roadmap, rag_chat, knowledge
+│       └── tests/                  # Unit & integration tests Python AI Service
 └── frontend/                       # Next.js (App Router) + Tailwind CSS (:3000)
 ```
 
@@ -52,7 +53,7 @@ docker compose up --build
 ## Chạy kiểm thử Backend (không cần DB)
 
 ```bash
-cd backend
+cd backend/ai-service
 python -m unittest discover -s tests -v
 ```
 
@@ -61,7 +62,7 @@ python -m unittest discover -s tests -v
 Dự án sử dụng GitHub Actions trong thư mục `.github/workflows/`:
 
 - **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))**: Tự động chạy khi `push` lên `main`/`develop` hoặc mở Pull Request vào `main`:
-  - **Backend**: Kiểm tra cú pháp (`compileall`, `ruff`), chạy unit test (`unittest`) và kiểm tra khởi tạo schema `backend/db/init.sql` + endpoint `/health` với PostgreSQL `pgvector:pg16`.
+  - **Backend**: Kiểm tra cú pháp (`compileall`, `ruff`), chạy unit test (`unittest`) và kiểm tra khởi tạo schema `backend/ai-service/db/init.sql` + endpoint `/health` với PostgreSQL `pgvector:pg16`.
   - **Frontend**: Chạy `npm ci`, `npx tsc --noEmit` và `npm run build`.
   - **Docker**: Kiểm tra cấu hình `docker-compose.yml`, `docker-compose.prod.yml` và build thử cả 2 Docker image.
 - **CD ([`.github/workflows/cd.yml`](.github/workflows/cd.yml))**: Tự động chạy khi `push` lên `main` hoặc tạo tag `v*.*.*`:

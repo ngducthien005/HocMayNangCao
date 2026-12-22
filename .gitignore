@@ -15,8 +15,8 @@ frontend/next-env.d.ts
 *.tsbuildinfo
 
 # .NET / C#
-core-api/**/bin/
-core-api/**/obj/
+backend/core-api/**/bin/
+backend/core-api/**/obj/
 *.user
 
 # Environment & local DB data

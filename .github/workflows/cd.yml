@@ -73,8 +73,8 @@ jobs:
       - name: Build and push Core API image
         uses: docker/build-push-action@v6
         with:
-          context: ./core-api
-          file: ./core-api/Dockerfile
+          context: ./backend/core-api
+          file: ./backend/core-api/Dockerfile
           push: true
           tags: ${{ steps.meta_core.outputs.tags }}
           labels: ${{ steps.meta_core.outputs.labels }}
@@ -94,8 +94,8 @@ jobs:
       - name: Build and push AI Service image
         uses: docker/build-push-action@v6
         with:
-          context: ./backend
-          file: ./backend/Dockerfile
+          context: ./backend/ai-service
+          file: ./backend/ai-service/Dockerfile
           push: true
           tags: ${{ steps.meta_ai.outputs.tags }}
           labels: ${{ steps.meta_ai.outputs.labels }}
@@ -165,9 +165,9 @@ jobs:
           chmod 600 ~/.ssh/id_deploy
           ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
-          ssh -i ~/.ssh/id_deploy -p "$SSH_PORT" "${SSH_USER}@${SSH_HOST}" "mkdir -p '${DEPLOY_PATH}/backend/db'"
+          ssh -i ~/.ssh/id_deploy -p "$SSH_PORT" "${SSH_USER}@${SSH_HOST}" "mkdir -p '${DEPLOY_PATH}/backend/ai-service/db'"
           scp -i ~/.ssh/id_deploy -P "$SSH_PORT" docker-compose.prod.yml "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/docker-compose.prod.yml"
-          scp -i ~/.ssh/id_deploy -P "$SSH_PORT" backend/db/init.sql "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/backend/db/init.sql"
+          scp -i ~/.ssh/id_deploy -P "$SSH_PORT" backend/ai-service/db/init.sql "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/backend/ai-service/db/init.sql"
 
           ssh -i ~/.ssh/id_deploy -p "$SSH_PORT" "${SSH_USER}@${SSH_HOST}" bash -s << EOF
             set -euo pipefail

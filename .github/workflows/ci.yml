@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: core-api
+        working-directory: backend/core-api
 
     services:
       postgres:
@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: backend
+        working-directory: backend/ai-service
 
     services:
       postgres:
@@ -92,7 +92,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/ai-service/requirements.txt
 
       - name: Install backend dependencies
         run: |
@@ -189,8 +189,8 @@ jobs:
       - name: Build Core API Docker image (CI check)
         uses: docker/build-push-action@v6
         with:
-          context: ./core-api
-          file: ./core-api/Dockerfile
+          context: ./backend/core-api
+          file: ./backend/core-api/Dockerfile
           push: false
           tags: student-portal-core-api:ci
           cache-from: type=gha,scope=core-api
@@ -199,8 +199,8 @@ jobs:
       - name: Build Python AI Service Docker image (CI check)
         uses: docker/build-push-action@v6
         with:
-          context: ./backend
-          file: ./backend/Dockerfile
+          context: ./backend/ai-service
+          file: ./backend/ai-service/Dockerfile
           push: false
           tags: student-portal-ai-service:ci
           cache-from: type=gha,scope=backend
