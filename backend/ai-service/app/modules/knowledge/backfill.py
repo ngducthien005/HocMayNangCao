@@ -59,6 +59,15 @@ OFFICIAL_CORPORA = [
         "source_filename": "QD_1335_DHXDHN_2024_Van_hoa_hoc_duong.pdf",
         "doc_type": "Công tác sinh viên",
     },
+    {
+        "json_file": "qd_1061_2020_hoc_bong_kkht.json",
+        "title": (
+            "Quy định về xét, cấp học bổng khuyến khích học tập đối với sinh viên "
+            "đại học hệ chính quy (QĐ 1061/QĐ-ĐHXD ngày 25/08/2020)"
+        ),
+        "source_filename": "QD_1061_DHXD_2020_Hoc_bong_KKHT.pdf",
+        "doc_type": "Công tác sinh viên",
+    },
 ]
 
 
