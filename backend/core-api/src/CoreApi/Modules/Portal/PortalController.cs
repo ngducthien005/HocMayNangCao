@@ -145,6 +145,14 @@ public sealed class PortalController : ControllerBase
         return Ok(await _service.UpdateGradeAdminAsync(gradeId, payload, ct));
     }
 
+    [HttpDelete("admin/grades/{gradeId:int}")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> DeleteGradeAdmin(int gradeId, CancellationToken ct)
+    {
+        await _service.DeleteGradeAdminAsync(gradeId, ct);
+        return NoContent();
+    }
+
     [HttpGet("admin/schedules")]
     [Authorize(Roles = Roles.Admin)]
     public async Task<ActionResult<List<ScheduleItemDto>>> ListSchedulesAdmin(

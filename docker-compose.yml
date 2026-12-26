@@ -2,6 +2,7 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     container_name: da_hmnc_postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
@@ -22,6 +23,7 @@ services:
       context: ./backend/core-api
       dockerfile: Dockerfile
     container_name: da_hmnc_core_api
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/student_portal_ai
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-secret-in-production-da-hmnc}
@@ -39,15 +41,15 @@ services:
       context: ./backend/ai-service
       dockerfile: Dockerfile
     container_name: da_hmnc_ai_service
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/student_portal_ai
       CORE_API_URL: http://core-api:8000
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-secret-in-production-da-hmnc}
       AI_PROVIDER: ${AI_PROVIDER:-mock}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
-      GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-text-embedding-004}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-gemini-embedding-001}
       CORS_ORIGINS: http://localhost:3000
     ports:
       - "8001:8001"
@@ -60,6 +62,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: da_hmnc_frontend
+    restart: unless-stopped
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
     ports:

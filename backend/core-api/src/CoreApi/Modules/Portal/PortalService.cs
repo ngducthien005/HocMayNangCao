@@ -75,9 +75,13 @@ public sealed class PortalService
             row.Status,
             row.DueDate);
 
-    private async Task<StudentTranscriptDto> BuildTranscriptAsync(Student student, CancellationToken ct)
+    private async Task<StudentTranscriptDto> BuildTranscriptAsync(
+        Student student,
+        CancellationToken ct,
+        ProgramCurriculumDto? preloadedProgram = null)
     {
-        var program = await _curriculumService.GetProgramCurriculumAsync(programId: student.ProgramId, ct: ct);
+        var program = preloadedProgram
+            ?? await _curriculumService.GetProgramCurriculumAsync(programId: student.ProgramId, ct: ct);
         var courseMap = program.Courses.ToDictionary(c => c.Id);
 
         var rows = await _db.EnrollmentsGrades
@@ -88,11 +92,10 @@ public sealed class PortalService
             .ToListAsync(ct);
 
         var gradeItems = new List<GradeItemDto>();
+        var cpaEntries = new List<CourseGradeEntry>();
         var passedCodes = new List<string>();
         var failedCodes = new List<string>();
         var inProgressCodes = new List<string>();
-        double weightedPoints = 0.0;
-        int gradedCredits = 0;
         int earnedCredits = 0;
         var semStats = new Dictionary<string, (double Points, int Credits)>(StringComparer.Ordinal);
         var semOrder = new List<string>();
@@ -103,6 +106,7 @@ public sealed class PortalService
                 continue;
 
             gradeItems.Add(GradeToDto(r, course.Code, course.Name, course.Credits));
+            cpaEntries.Add(new CourseGradeEntry(r.CourseId, course.Credits, r.Gpa4, r.Status));
 
             if (r.Status == "passed")
             {
@@ -126,9 +130,6 @@ public sealed class PortalService
             if (r.Gpa4.HasValue && r.Status is "passed" or "failed")
             {
                 var pts = (double)r.Gpa4.Value * course.Credits;
-                weightedPoints += pts;
-                gradedCredits += course.Credits;
-
                 if (!semStats.TryGetValue(r.Semester, out var bucket))
                 {
                     semOrder.Add(r.Semester);
@@ -138,7 +139,7 @@ public sealed class PortalService
             }
         }
 
-        var cpa = gradedCredits > 0 ? Math.Round(weightedPoints / gradedCredits, 2, MidpointRounding.AwayFromZero) : 0.0;
+        var cpa = PortalRules.CalculateCumulativeCpa(cpaEntries);
         var passedSet = passedCodes.ToHashSet(StringComparer.Ordinal);
         var activeFailed = failedCodes.Where(code => !passedSet.Contains(code)).ToList();
 
@@ -188,8 +189,10 @@ public sealed class PortalService
     public async Task<StudentProfileDto> UpdateProfileAsync(int userId, UpdateProfileRequest payload, CancellationToken ct = default)
     {
         var student = await RequireStudentAsync(userId, ct);
-        if (payload.Email is not null) student.Email = payload.Email;
-        if (payload.Phone is not null) student.Phone = payload.Phone;
+        if (payload.Email is not null)
+            student.Email = string.IsNullOrWhiteSpace(payload.Email) ? null : payload.Email.Trim();
+        if (payload.Phone is not null)
+            student.Phone = string.IsNullOrWhiteSpace(payload.Phone) ? null : payload.Phone.Trim();
         await _db.SaveChangesAsync(ct);
 
         return await GetProfileAsync(userId, ct);
@@ -288,9 +291,39 @@ public sealed class PortalService
 
     public async Task<DashboardDto> GetDashboardAsync(int userId, CancellationToken ct = default)
     {
-        var profile = await GetProfileAsync(userId, ct);
-        var transcript = await GetStudentTranscriptAsync(userId, ct);
-        var schedules = await GetSchedulesAsync(userId, ct);
+        var student = await RequireStudentAsync(userId, ct);
+        var program = await _curriculumService.GetProgramCurriculumAsync(programId: student.ProgramId, ct: ct);
+        var courseMap = program.Courses.ToDictionary(c => c.Id);
+
+        var profile = new StudentProfileDto(
+            student.Id,
+            student.StudentCode,
+            student.FullName,
+            student.ClassName,
+            student.Cohort,
+            program.Id,
+            program.Code,
+            program.Name,
+            student.Email,
+            student.Phone,
+            student.AdvisorName,
+            student.BankAccountMasked);
+
+        var transcript = await BuildTranscriptAsync(student, ct, program);
+
+        var scheduleRows = await _db.Schedules
+            .AsNoTracking()
+            .Where(x => x.ProgramId == student.ProgramId)
+            .OrderBy(x => x.ScheduleType)
+            .ThenBy(x => x.DayOfWeek)
+            .ToListAsync(ct);
+
+        var upcomingSchedules = scheduleRows
+            .Where(s => courseMap.ContainsKey(s.CourseId))
+            .Take(5)
+            .Select(s => ScheduleToDto(s, courseMap[s.CourseId].Code, courseMap[s.CourseId].Name))
+            .ToList();
+
         var announcements = await GetAnnouncementsAsync(limit: 5, ct);
 
         string? warning = null;
@@ -308,7 +341,7 @@ public sealed class PortalService
             transcript.FailedCodes.Count,
             warning,
             announcements,
-            schedules.Take(5).ToList(),
+            upcomingSchedules,
             transcript.GpaHistory);
     }
 
@@ -345,6 +378,8 @@ public sealed class PortalService
         }
 
         var program = await _curriculumService.GetProgramCurriculumAsync(programCode: payload.ProgramCode.Trim(), ct: ct);
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
         var userInfo = await _authService.CreateUserAsync(new RegisterUserRequest
         {
             Username = studentCode,
@@ -367,6 +402,7 @@ public sealed class PortalService
         };
         _db.Students.Add(created);
         await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         return new AdminStudentDto(
             created.Id,
@@ -473,8 +509,8 @@ public sealed class PortalService
             ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy bản ghi điểm.");
 
         var course = await _curriculumService.GetCourseByIdAsync(grade.CourseId, ct);
-        var newProcess = payload.ProcessScore ?? grade.ProcessScore;
-        var newFinal = payload.FinalScore ?? grade.FinalScore;
+        var newProcess = payload.ProcessScore;
+        var newFinal = payload.FinalScore;
 
         GradeCalculationResult calc;
         try
@@ -499,6 +535,15 @@ public sealed class PortalService
         await _db.SaveChangesAsync(ct);
 
         return GradeToDto(grade, course.Code, course.Name, course.Credits);
+    }
+
+    public async Task DeleteGradeAdminAsync(int gradeId, CancellationToken ct = default)
+    {
+        var grade = await _db.EnrollmentsGrades.FirstOrDefaultAsync(x => x.Id == gradeId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy bản ghi điểm.");
+
+        _db.EnrollmentsGrades.Remove(grade);
+        await _db.SaveChangesAsync(ct);
     }
 
     public async Task<List<ScheduleItemDto>> ListSchedulesAdminAsync(
@@ -531,20 +576,20 @@ public sealed class PortalService
             .ThenBy(x => x.Id)
             .ToListAsync(ct);
 
-        var courseCache = new Dictionary<int, (string Code, string Name)>();
-        var result = new List<ScheduleItemDto>();
-        foreach (var row in rows)
-        {
-            if (!courseCache.TryGetValue(row.CourseId, out var cInfo))
-            {
-                var c = await _curriculumService.GetCourseByIdAsync(row.CourseId, ct);
-                cInfo = (c.Code, c.Name);
-                courseCache[row.CourseId] = cInfo;
-            }
-            result.Add(ScheduleToDto(row, cInfo.Code, cInfo.Name));
-        }
+        var courseIds = rows.Select(x => x.CourseId).Distinct().ToList();
+        var courseCache = courseIds.Count == 0
+            ? new Dictionary<int, (string Code, string Name)>()
+            : (await _db.Courses
+                .AsNoTracking()
+                .Where(x => courseIds.Contains(x.Id))
+                .Select(x => new { x.Id, x.Code, x.Name })
+                .ToListAsync(ct))
+                .ToDictionary(x => x.Id, x => (x.Code, x.Name));
 
-        return result;
+        return rows
+            .Where(r => courseCache.ContainsKey(r.CourseId))
+            .Select(r => ScheduleToDto(r, courseCache[r.CourseId].Code, courseCache[r.CourseId].Name))
+            .ToList();
     }
 
     public async Task<ScheduleItemDto> CreateScheduleAdminAsync(AdminCreateScheduleRequest payload, CancellationToken ct = default)

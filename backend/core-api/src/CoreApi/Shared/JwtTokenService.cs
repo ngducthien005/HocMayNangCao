@@ -6,6 +6,8 @@ namespace CoreApi.Shared;
 
 public sealed class JwtTokenService
 {
+    public const int MinSecretBytes = 32;
+
     private readonly AppSettings _settings;
     private readonly JsonWebTokenHandler _handler = new();
 
@@ -16,15 +18,8 @@ public sealed class JwtTokenService
 
     public string CreateAccessToken(string username, string role, int userId)
     {
-        var keyBytes = Encoding.UTF8.GetBytes(_settings.JwtSecretKey);
-        if (keyBytes.Length < 32)
-        {
-            // HS256 yêu cầu tối thiểu 256-bit; đệm an toàn nếu môi trường dev dùng secret ngắn
-            Array.Resize(ref keyBytes, 32);
-        }
-
         var credentials = new SigningCredentials(
-            new SymmetricSecurityKey(keyBytes),
+            BuildValidationKey(_settings.JwtSecretKey),
             SecurityAlgorithms.HmacSha256);
 
         var descriptor = new SecurityTokenDescriptor
@@ -44,10 +39,12 @@ public sealed class JwtTokenService
 
     public static SymmetricSecurityKey BuildValidationKey(string secret)
     {
-        var keyBytes = Encoding.UTF8.GetBytes(secret);
-        if (keyBytes.Length < 32)
+        var keyBytes = Encoding.UTF8.GetBytes(secret ?? string.Empty);
+        if (keyBytes.Length < MinSecretBytes)
         {
-            Array.Resize(ref keyBytes, 32);
+            throw new ArgumentException(
+                $"JWT_SECRET_KEY phải dài tối thiểu {MinSecretBytes} byte cho HS256.",
+                nameof(secret));
         }
         return new SymmetricSecurityKey(keyBytes);
     }

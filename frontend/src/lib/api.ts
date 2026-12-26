@@ -308,6 +308,7 @@ export interface AskResponse {
   message_id: number;
   answer: string;
   citations: Citation[];
+  used_tools?: string[];
   disclaimer: string;
 }
 
@@ -324,7 +325,25 @@ export interface ChatMessageDTO {
   citations: Citation[];
   feedback?: number | null;
   feedback_note?: string | null;
+  is_resolved?: boolean;
   created_at: string;
+}
+
+export interface AiProviderStatusDTO {
+  provider: string;
+  mode: "gemini" | "mock" | "missing_key" | string;
+  ready: boolean;
+  model: string;
+  embed_model: string;
+}
+
+export class ApiHttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiHttpError";
+    this.status = status;
+  }
 }
 
 export interface DocumentDTO {
@@ -361,11 +380,14 @@ export function getAuthUser(): { username: string; role: string } | null {
   return { username, role: role || "student" };
 }
 
+export const AUTH_CHANGED_EVENT = "portal-auth-changed";
+
 export function setAuthSession(token: string, username: string, role: string): void {
   if (typeof window === "undefined") return;
   localStorage.setItem("portal_token", token);
   localStorage.setItem("portal_username", username);
   localStorage.setItem("portal_role", role);
+  window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
 
 export function clearAuthSession(): void {
@@ -373,6 +395,7 @@ export function clearAuthSession(): void {
   localStorage.removeItem("portal_token");
   localStorage.removeItem("portal_username");
   localStorage.removeItem("portal_role");
+  window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
 
 export async function apiFetch<T>(
@@ -402,7 +425,7 @@ export async function apiFetch<T>(
     } catch {
       // keep raw error text
     }
-    throw new Error(message);
+    throw new ApiHttpError(message, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -540,6 +563,12 @@ export function updateAdminGrade(
   });
 }
 
+export function deleteAdminGrade(gradeId: number): Promise<void> {
+  return apiFetch<void>(`/portal/admin/grades/${gradeId}`, {
+    method: "DELETE",
+  });
+}
+
 export function fetchAdminSchedules(): Promise<ScheduleItemDTO[]> {
   return apiFetch<ScheduleItemDTO[]>("/portal/admin/schedules");
 }
@@ -656,6 +685,10 @@ export function recommendRoadmap(
   });
 }
 
+export function fetchRagStatus(): Promise<AiProviderStatusDTO> {
+  return apiFetch<AiProviderStatusDTO>("/rag/status");
+}
+
 export function askRag(
   question: string,
   sessionId?: number | null
@@ -664,6 +697,143 @@ export function askRag(
     method: "POST",
     body: JSON.stringify({ question, session_id: sessionId ?? null }),
   });
+}
+
+export interface StreamRagHandlers {
+  onMeta?: (data: { session_id: number; citations: Citation[] }) => void;
+  onTool?: (data: { name: string; label: string }) => void;
+  onToken?: (text: string) => void;
+  onDone?: (data: {
+    message_id: number;
+    citations?: Citation[];
+    used_tools?: string[];
+  }) => void;
+}
+
+export function processSseEventBlock(
+  block: string,
+  handlers: StreamRagHandlers
+): void {
+  const lines = block.split(/\r?\n/);
+  for (const line of lines) {
+    if (!line.startsWith("data:")) continue;
+    const rawJson = line.slice(5).trim();
+    if (!rawJson || rawJson === "[DONE]") continue;
+    const evt = JSON.parse(rawJson) as {
+      type?: string;
+      session_id?: number;
+      citations?: Citation[];
+      used_tools?: string[];
+      name?: string;
+      label?: string;
+      text?: string;
+      message_id?: number;
+      detail?: string;
+      status_code?: number;
+    };
+    if (evt.type === "meta" && typeof evt.session_id === "number") {
+      handlers.onMeta?.({
+        session_id: evt.session_id,
+        citations: evt.citations || [],
+      });
+    } else if (evt.type === "tool" && typeof evt.name === "string") {
+      handlers.onTool?.({
+        name: evt.name,
+        label: evt.label || evt.name,
+      });
+    } else if (evt.type === "token" && typeof evt.text === "string") {
+      handlers.onToken?.(evt.text);
+    } else if (evt.type === "done" && typeof evt.message_id === "number") {
+      handlers.onDone?.({
+        message_id: evt.message_id,
+        citations: evt.citations,
+        used_tools: evt.used_tools,
+      });
+    } else if (evt.type === "error") {
+      throw new ApiHttpError(
+        evt.detail || "Lỗi khi nhận luồng phản hồi từ mô hình AI.",
+        evt.status_code || 502
+      );
+    }
+  }
+}
+
+export async function streamAskRag(
+  question: string,
+  sessionId: number | null | undefined,
+  handlers: StreamRagHandlers,
+  signal?: AbortSignal
+): Promise<void> {
+  const token = getToken();
+  if (!token || token === "demo-local-token") {
+    throw new TypeError("DEMO_LOCAL_TOKEN");
+  }
+
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    Accept: "text/event-stream",
+  });
+  headers.set("Authorization", `Bearer ${token}`);
+
+  const res = await fetch(`${API_URL}/rag/ask/stream`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ question, session_id: sessionId ?? null }),
+    signal,
+  });
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      clearAuthSession();
+      throw new ApiHttpError(
+        "Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại hoặc hỏi tiếp ở chế độ Demo.",
+        401
+      );
+    }
+    const errText = await res.text();
+    let message = errText || `HTTP ${res.status}`;
+    try {
+      const parsed = JSON.parse(errText) as { detail?: string };
+      if (parsed && typeof parsed.detail === "string") {
+        message = parsed.detail;
+      }
+    } catch {
+      // keep raw text
+    }
+    throw new ApiHttpError(message, res.status);
+  }
+
+  if (!res.body) {
+    const fallback = await askRag(question, sessionId);
+    handlers.onMeta?.({
+      session_id: fallback.session_id,
+      citations: fallback.citations,
+    });
+    handlers.onToken?.(fallback.answer);
+    handlers.onDone?.({ message_id: fallback.message_id });
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split(/\r?\n\r?\n/);
+    buffer = parts.pop() || "";
+    for (const part of parts) {
+      if (part.trim()) {
+        processSseEventBlock(part, handlers);
+      }
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    processSseEventBlock(buffer, handlers);
+  }
 }
 
 export function listRagSessions(): Promise<ChatSessionDTO[]> {
@@ -693,6 +863,19 @@ export function submitRagFeedback(
 
 export function listLowQualityFeedback(): Promise<ChatMessageDTO[]> {
   return apiFetch<ChatMessageDTO[]>("/rag/admin/feedback/low-quality");
+}
+
+export function resolveLowQualityFeedback(
+  messageId: number,
+  isResolved = true
+): Promise<ChatMessageDTO> {
+  return apiFetch<ChatMessageDTO>(
+    `/rag/admin/feedback/${messageId}/resolve`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ is_resolved: isResolved }),
+    }
+  );
 }
 
 export function listKnowledgeDocuments(): Promise<DocumentDTO[]> {

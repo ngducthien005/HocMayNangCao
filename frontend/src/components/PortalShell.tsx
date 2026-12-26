@@ -26,7 +26,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { clearAuthSession, getAuthUser } from "@/lib/api";
+import { AUTH_CHANGED_EVENT, clearAuthSession, getAuthUser } from "@/lib/api";
 import { useAiChat } from "@/components/AiChatContext";
 import FloatingAiWidget from "@/components/FloatingAiWidget";
 
@@ -100,14 +100,23 @@ export default function PortalShell({
     isAdmin && ["/", "/academics", "/roadmap"].includes(pathname);
 
   useEffect(() => {
-    const current = getAuthUser();
-    setAuthUser(current);
-    if (
-      current?.role === "admin" &&
-      ["/", "/academics", "/roadmap"].includes(pathname)
-    ) {
-      router.replace("/admin");
-    }
+    const syncAuth = () => {
+      const current = getAuthUser();
+      setAuthUser(current);
+      if (
+        current?.role === "admin" &&
+        ["/", "/academics", "/roadmap"].includes(pathname)
+      ) {
+        router.replace("/admin");
+      }
+    };
+    syncAuth();
+    window.addEventListener(AUTH_CHANGED_EVENT, syncAuth);
+    window.addEventListener("storage", syncAuth);
+    return () => {
+      window.removeEventListener(AUTH_CHANGED_EVENT, syncAuth);
+      window.removeEventListener("storage", syncAuth);
+    };
   }, [pathname, router]);
 
   useEffect(() => {
@@ -133,11 +142,24 @@ export default function PortalShell({
     router.push("/login");
   }
 
+  function handleOpenChatAssistant() {
+    if (pathname === "/assistant") {
+      document.getElementById("assistant-chat-input")?.focus();
+      return;
+    }
+    openChat();
+  }
+
   function handleGlobalSearch(e: React.FormEvent) {
     e.preventDefault();
     const q = searchQuery.trim();
     if (!q) return;
-    openChat(q, true);
+    if (pathname === "/assistant") {
+      openChat(q, true);
+      document.getElementById("assistant-chat-input")?.focus();
+    } else {
+      openChat(q, true);
+    }
     setSearchQuery("");
   }
 
@@ -148,7 +170,7 @@ export default function PortalShell({
         <SidebarContent
           pathname={pathname}
           authUser={authUser}
-          onOpenCornerChat={() => openChat()}
+          onOpenCornerChat={handleOpenChatAssistant}
           onLogout={handleLogout}
         />
       </aside>
@@ -177,7 +199,7 @@ export default function PortalShell({
               authUser={authUser}
               onOpenCornerChat={() => {
                 setMobileMenuOpen(false);
-                openChat();
+                handleOpenChatAssistant();
               }}
               onNavigate={() => setMobileMenuOpen(false)}
               onLogout={handleLogout}
@@ -228,9 +250,9 @@ export default function PortalShell({
             {!isAdmin && pathname !== "/admin" && (
               <button
                 type="button"
-                onClick={() => openChat()}
+                onClick={handleOpenChatAssistant}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
-                  isOpen
+                  pathname === "/assistant" || isOpen
                     ? "border-[#1E3A5F] bg-[#1E3A5F] text-white"
                     : "border-[#CBD5E1] bg-white text-[#1E3A5F] hover:bg-[#E9EEF5]"
                 }`}

@@ -11,6 +11,7 @@ RUN dotnet publish src/CoreApi/CoreApi.csproj -c Release -o /app/publish --no-re
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 ENV ASPNETCORE_URLS=http://+:8000
 ENV DOTNET_RUNNING_IN_CONTAINER=true
 

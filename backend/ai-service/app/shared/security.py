@@ -5,9 +5,10 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 
-from app.shared.config import get_settings
+from app.shared.config import get_settings, validate_jwt_secret
 
 
 class Role(str, Enum):
@@ -21,9 +22,10 @@ bearer_scheme = HTTPBearer(auto_error=False)
 def create_access_token(subject: str, role: str, user_id: int) -> str:
     """Tạo JWT HS256 (chủ yếu dùng trong kiểm thử; production do C# CoreApi phát hành)."""
     settings = get_settings()
+    secret = validate_jwt_secret(settings.jwt_secret_key)
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
     payload = {"sub": subject, "role": role, "uid": user_id, "exp": expire}
-    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    return jwt.encode(payload, secret, algorithm=settings.jwt_algorithm)
 
 
 @dataclass(frozen=True)
@@ -42,10 +44,11 @@ def get_current_user(
             detail="Thiếu token xác thực.",
         )
     settings = get_settings()
+    secret = validate_jwt_secret(settings.jwt_secret_key)
     try:
         payload = jwt.decode(
             credentials.credentials,
-            settings.jwt_secret_key,
+            secret,
             algorithms=[settings.jwt_algorithm],
         )
         username = str(payload.get("sub", ""))
@@ -54,7 +57,7 @@ def get_current_user(
         if not username or not user_id:
             raise ValueError("Invalid token claims")
         return AuthUser(user_id=user_id, username=username, role=Role(role_raw))
-    except (JWTError, ValueError) as exc:
+    except (PyJWTError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token không hợp lệ hoặc đã hết hạn.",

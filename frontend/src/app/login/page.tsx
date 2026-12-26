@@ -10,6 +10,7 @@ import {
   User,
 } from "lucide-react";
 import {
+  ApiHttpError,
   fetchAnnouncements,
   login,
   setAuthSession,
@@ -51,9 +52,11 @@ export default function LoginPage() {
       const res = await login(username.trim(), password);
       setAuthSession(res.access_token, res.username, res.role);
       router.push(res.role === "admin" ? "/admin" : "/");
-    } catch {
+    } catch (err) {
       setError(
-        "Không thể kết nối máy chủ Backend hoặc sai thông tin đăng nhập. Bạn có thể dùng nút Vào nhanh chế độ Demo bên dưới."
+        err instanceof ApiHttpError
+          ? err.message
+          : "Không thể kết nối máy chủ Backend hoặc sai thông tin đăng nhập. Bạn có thể dùng nút Vào nhanh chế độ Demo bên dưới."
       );
     } finally {
       setLoading(false);

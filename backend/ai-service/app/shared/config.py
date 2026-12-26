@@ -2,6 +2,15 @@ from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+MIN_JWT_SECRET_BYTES = 32
+
+
+def validate_jwt_secret(secret: str) -> str:
+    if len((secret or "").encode("utf-8")) < MIN_JWT_SECRET_BYTES:
+        raise ValueError(f"JWT_SECRET_KEY phải dài tối thiểu {MIN_JWT_SECRET_BYTES} byte cho HS256.")
+    return secret
+
+
 class Settings(BaseSettings):
     """Cấu hình dùng chung cho Python AI Service (RAG, Knowledge, Roadmap)."""
 
@@ -15,12 +24,15 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 120
 
-    ai_provider: str = "mock"  # mock | gemini | openai
+    ai_provider: str = "mock"  # mock | gemini
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
-    gemini_embed_model: str = "text-embedding-004"
-    openai_api_key: str = ""
+    gemini_model: str = "gemini-helium"
+    gemini_embed_model: str = "gemini-embedding-001"
+    rag_rate_limit_per_minute: int = 20
     cors_origins: str = "http://localhost:3000"
+
+    def model_post_init(self, __context: object) -> None:
+        validate_jwt_secret(self.jwt_secret_key)
 
 
 @lru_cache(maxsize=1)

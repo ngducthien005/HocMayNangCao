@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 import re
-from typing import Iterable
 
 
 _PHONE_RE = re.compile(r"\b(?:\+84|0)(?:\d[\s.\-]?){8,10}\b")
@@ -40,7 +39,3 @@ def redact_pii(text: str, context: PIIContext | None = None) -> str:
             sanitized = re.sub(re.escape(item), "[SINH_VIEN]", sanitized, flags=re.IGNORECASE)
 
     return sanitized
-
-
-def anonymize_items(items: Iterable[str], context: PIIContext | None = None) -> list[str]:
-    return [redact_pii(item, context) for item in items]

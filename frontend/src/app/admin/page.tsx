@@ -16,11 +16,13 @@ import {
   Users,
 } from "lucide-react";
 import {
+  ApiHttpError,
   deleteKnowledgeDocument,
   fetchAdminStudents,
   getAuthUser,
   listKnowledgeDocuments,
   listLowQualityFeedback,
+  resolveLowQualityFeedback,
   uploadKnowledgeDocument,
   type AdminStudentDTO,
   type ChatMessageDTO,
@@ -76,6 +78,9 @@ function AdminPageContent() {
     DEMO_LOW_QUALITY_FEEDBACK
   );
   const [resolvedIds, setResolvedIds] = useState<number[]>([]);
+  const [feedbackFilter, setFeedbackFilter] = useState<
+    "all" | "pending" | "resolved"
+  >("all");
 
   // FR9 Portal admin state
   const [students, setStudents] =
@@ -109,6 +114,9 @@ function AdminPageContent() {
       }
       if (fRes.status === "fulfilled") {
         setFeedbackList(fRes.value);
+        setResolvedIds(
+          fRes.value.filter((item) => item.is_resolved).map((item) => item.id)
+        );
         anyLive = true;
       }
       if (sRes.status === "fulfilled") {
@@ -141,22 +149,35 @@ function AdminPageContent() {
         docType
       );
       setDocs((prev) => [created, ...prev]);
-      notify(`Đã nạp và lập chỉ mục tài liệu "${created.title}".`);
-    } catch {
-      const demoDoc: DocumentDTO = {
-        id: Date.now(),
-        title: docTitle.trim(),
-        source_filename: docFile.name,
-        doc_type: docType,
-        status: "indexed",
-        chunk_count: 4,
-        created_at: new Date().toISOString(),
-      };
-      setDocs((prev) => [demoDoc, ...prev]);
-      notify(`Đã thêm tài liệu "${demoDoc.title}" vào danh mục Demo.`);
-    } finally {
+      notify(
+        `Đã nạp và lập chỉ mục tài liệu "${created.title}" (${created.chunk_count} chunks).`
+      );
       setDocTitle("");
       setDocFile(null);
+    } catch (err) {
+      if (isDemo && !(err instanceof ApiHttpError)) {
+        const demoDoc: DocumentDTO = {
+          id: Date.now(),
+          title: docTitle.trim(),
+          source_filename: docFile.name,
+          doc_type: docType,
+          status: "indexed",
+          chunk_count: 4,
+          created_at: new Date().toISOString(),
+        };
+        setDocs((prev) => [demoDoc, ...prev]);
+        notify(`Đã thêm tài liệu "${demoDoc.title}" vào danh mục Demo.`);
+        setDocTitle("");
+        setDocFile(null);
+      } else {
+        notify(
+          err instanceof Error
+            ? err.message
+            : "Không thể tải lên và lập chỉ mục tài liệu.",
+          true
+        );
+      }
+    } finally {
       setUploading(false);
     }
   }
@@ -164,11 +185,19 @@ function AdminPageContent() {
   async function handleDeleteDoc(id: number) {
     try {
       await deleteKnowledgeDocument(id);
-    } catch {
-      // fallback demo delete
+      setDocs((prev) => prev.filter((d) => d.id !== id));
+      notify("Đã xóa tài liệu khỏi kho tri thức RAG.");
+    } catch (err) {
+      if (isDemo && !(err instanceof ApiHttpError)) {
+        setDocs((prev) => prev.filter((d) => d.id !== id));
+        notify("Đã xóa tài liệu khỏi danh mục Demo.");
+      } else {
+        notify(
+          err instanceof Error ? err.message : "Không thể xóa tài liệu.",
+          true
+        );
+      }
     }
-    setDocs((prev) => prev.filter((d) => d.id !== id));
-    notify("Đã xóa tài liệu khỏi kho tri thức RAG.");
   }
 
   return (
@@ -404,52 +433,153 @@ function AdminPageContent() {
       {/* TAB 2: FR6 LOW-QUALITY FEEDBACK */}
       {tab === "feedback" && (
         <section className="rounded-xl border border-[#CBD5E1] bg-white p-5">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-[#A16207]" aria-hidden="true" />
-            <h2 className="text-base font-bold text-[#0F172A]">
-              Câu trả lời AI bị đánh dấu chưa chính xác (FR6)
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-[#A16207]" aria-hidden="true" />
+              <h2 className="text-base font-bold text-[#0F172A]">
+                Câu trả lời AI bị đánh dấu chưa chính xác (FR6)
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {[
+                { id: "all", label: `Tất cả (${mergedFeedback.length})` },
+                {
+                  id: "pending",
+                  label: `Chưa rà soát (${
+                    mergedFeedback.filter(
+                      (i) => !(i.is_resolved || resolvedIds.includes(i.id))
+                    ).length
+                  })`,
+                },
+                {
+                  id: "resolved",
+                  label: `Đã xử lý (${
+                    mergedFeedback.filter(
+                      (i) => i.is_resolved || resolvedIds.includes(i.id)
+                    ).length
+                  })`,
+                },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() =>
+                    setFeedbackFilter(f.id as "all" | "pending" | "resolved")
+                  }
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
+                    feedbackFilter === f.id
+                      ? "bg-[#1E3A5F] text-white"
+                      : "border border-[#CBD5E1] bg-[#F8FAFC] text-[#475569] hover:bg-[#E9EEF5]"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="mt-4 space-y-3">
-            {mergedFeedback.map((item) => {
-              const resolved = resolvedIds.includes(item.id);
-              return (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-[#DC2626]">
-                      Feedback: Không hài lòng (-1)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setResolvedIds((prev) =>
-                          prev.includes(item.id) ? prev : [...prev, item.id]
-                        )
-                      }
-                      className={`rounded-lg px-3 py-1 text-xs font-semibold ${
-                        resolved
-                          ? "bg-emerald-50 text-[#15803D]"
-                          : "border border-[#CBD5E1] bg-white text-[#1E3A5F] hover:bg-[#E9EEF5]"
-                      }`}
-                    >
-                      {resolved ? "Đã rà soát" : "Đánh dấu đã rà soát"}
-                    </button>
-                  </div>
-                  <p className="mt-2.5 text-sm text-[#0F172A]">
-                    {item.content}
-                  </p>
-                  {item.feedback_note && (
-                    <p className="mt-2 text-xs text-[#475569]">
-                      <strong>Ghi chú:</strong> {item.feedback_note}
+            {mergedFeedback
+              .filter((item) => {
+                const isDone =
+                  Boolean(item.is_resolved) || resolvedIds.includes(item.id);
+                if (feedbackFilter === "pending") return !isDone;
+                if (feedbackFilter === "resolved") return isDone;
+                return true;
+              })
+              .map((item) => {
+                const resolved =
+                  Boolean(item.is_resolved) || resolvedIds.includes(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className={`rounded-xl border p-4 transition-colors duration-150 ${
+                      resolved
+                        ? "border-emerald-200 bg-emerald-50/30"
+                        : "border-[#CBD5E1] bg-[#F8FAFC]"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-[#DC2626]">
+                          Feedback: Không hài lòng (-1)
+                        </span>
+                        <span className="font-mono-code text-xs text-[#475569]">
+                          Tin nhắn #{item.id}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nextState = !resolved;
+                          try {
+                            const updated = await resolveLowQualityFeedback(
+                              item.id,
+                              nextState
+                            );
+                            setFeedbackList((prev) =>
+                              prev.map((f) =>
+                                f.id === item.id ? updated : f
+                              )
+                            );
+                            notify(
+                              nextState
+                                ? `Đã lưu trạng thái rà soát cho tin nhắn #${item.id}.`
+                                : `Đã mở lại trạng thái cần rà soát cho tin nhắn #${item.id}.`
+                            );
+                          } catch (err) {
+                            if (!isDemo && err instanceof ApiHttpError) {
+                              notify(err.message, true);
+                              return;
+                            }
+                            notify(
+                              nextState
+                                ? `Đã đánh dấu rà soát tin nhắn #${item.id} (Demo).`
+                                : `Đã mở lại tin nhắn #${item.id} (Demo).`
+                            );
+                          }
+                          setResolvedIds((prev) =>
+                            nextState
+                              ? prev.includes(item.id)
+                                ? prev
+                                : [...prev, item.id]
+                              : prev.filter((id) => id !== item.id)
+                          );
+                        }}
+                        className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
+                          resolved
+                            ? "border border-emerald-300 bg-emerald-50 text-[#15803D] hover:bg-emerald-100"
+                            : "border border-[#CBD5E1] bg-white text-[#1E3A5F] hover:bg-[#E9EEF5]"
+                        }`}
+                      >
+                        {resolved ? "Đã rà soát (Hoàn tác)" : "Đánh dấu đã rà soát"}
+                      </button>
+                    </div>
+                    <p className="mt-2.5 whitespace-pre-line text-sm text-[#0F172A]">
+                      {item.content}
                     </p>
-                  )}
-                </div>
-              );
-            })}
+                    {item.feedback_note && (
+                      <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-1.5 text-xs text-[#0F172A]">
+                        <strong>Góp ý của sinh viên:</strong> {item.feedback_note}
+                      </p>
+                    )}
+                    {item.citations && item.citations.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {item.citations.map((c, idx) => (
+                          <span
+                            key={idx}
+                            className="rounded border border-[#CBD5E1] bg-white px-2 py-0.5 text-[11px] text-[#475569]"
+                          >
+                            Nguồn: {c.document_title}
+                            {c.section_ref ? ` (${c.section_ref})` : ""}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
           </div>
         </section>
       )}

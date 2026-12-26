@@ -62,6 +62,20 @@ class RagChatRepository:
             )
         )
 
+    def list_recent_messages(
+        self, db: Session, session_id: int, limit: int = 6
+    ) -> list[ChatMessageModel]:
+        recent_desc = list(
+            db.scalars(
+                select(ChatMessageModel)
+                .where(ChatMessageModel.session_id == session_id)
+                .order_by(ChatMessageModel.id.desc())
+                .limit(limit)
+            )
+        )
+        recent_desc.reverse()
+        return recent_desc
+
     def get_message(self, db: Session, message_id: int) -> ChatMessageModel | None:
         return db.get(ChatMessageModel, message_id)
 
@@ -70,6 +84,17 @@ class RagChatRepository:
     ) -> ChatMessageModel:
         msg.feedback = feedback
         msg.feedback_note = note
+        if feedback == -1:
+            msg.is_resolved = False
+        db.add(msg)
+        db.commit()
+        db.refresh(msg)
+        return msg
+
+    def set_resolved(
+        self, db: Session, msg: ChatMessageModel, is_resolved: bool
+    ) -> ChatMessageModel:
+        msg.is_resolved = is_resolved
         db.add(msg)
         db.commit()
         db.refresh(msg)
@@ -80,7 +105,7 @@ class RagChatRepository:
             db.scalars(
                 select(ChatMessageModel)
                 .where(ChatMessageModel.role == "assistant", ChatMessageModel.feedback == -1)
-                .order_by(ChatMessageModel.created_at.desc())
+                .order_by(ChatMessageModel.is_resolved.asc(), ChatMessageModel.created_at.desc())
                 .limit(limit)
             )
         )

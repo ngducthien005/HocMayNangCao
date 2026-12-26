@@ -1,6 +1,7 @@
 using CoreApi.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CoreApi.Modules.Auth;
 
@@ -17,6 +18,7 @@ public sealed class AuthController : ControllerBase
 
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth-login")]
     public async Task<ActionResult<TokenResponse>> Login([FromBody] LoginRequest payload, CancellationToken ct)
     {
         var result = await _service.LoginAsync(payload, ct);

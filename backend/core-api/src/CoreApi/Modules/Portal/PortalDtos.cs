@@ -72,7 +72,12 @@ public sealed class AdminUpdateStudentRequest
 
 public sealed class UpdateProfileRequest
 {
+    [MaxLength(150, ErrorMessage = "Email tối đa 150 ký tự.")]
+    [RegularExpression(@"^$|^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", ErrorMessage = "Email không đúng định dạng.")]
     public string? Email { get; set; }
+
+    [MaxLength(30, ErrorMessage = "Số điện thoại tối đa 30 ký tự.")]
+    [RegularExpression(@"^$|^[0-9+\-\s().]{6,30}$", ErrorMessage = "Số điện thoại không hợp lệ.")]
     public string? Phone { get; set; }
 }
 

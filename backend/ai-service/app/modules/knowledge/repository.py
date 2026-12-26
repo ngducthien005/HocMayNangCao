@@ -47,12 +47,36 @@ class KnowledgeRepository:
         db.commit()
         return True
 
-    def list_all_chunks_with_doc(self, db: Session) -> list[tuple[DocumentChunkModel, DocumentModel]]:
+    def search_keyword_chunks(
+        self, db: Session, terms: list[str], limit: int = 12
+    ) -> list[tuple[DocumentChunkModel, DocumentModel]]:
+        clean_terms = [
+            t.replace("%", "").replace("_", "").strip()
+            for t in terms
+            if t.replace("%", "").replace("_", "").strip()
+        ][:10]
+        if not clean_terms:
+            return []
+
+        from sqlalchemy import case, func, or_
+
+        combined = func.concat(
+            DocumentModel.title,
+            " ",
+            func.coalesce(DocumentChunkModel.section_ref, ""),
+            " ",
+            DocumentChunkModel.content,
+        )
+        conditions = [combined.ilike(f"%{term}%") for term in clean_terms]
+        match_score = sum((case((cond, 1), else_=0) for cond in conditions))
         stmt = (
             select(DocumentChunkModel, DocumentModel)
             .join(DocumentModel, DocumentChunkModel.document_id == DocumentModel.id)
+            .where(or_(*conditions))
+            .order_by(match_score.desc(), DocumentChunkModel.id.asc())
+            .limit(limit)
         )
-        return list(db.execute(stmt).all())
+        return [(row[0], row[1]) for row in db.execute(stmt).all()]
 
     def search_vector_chunks(
         self, db: Session, query_embedding: list[float], top_k: int = 5

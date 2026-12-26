@@ -18,7 +18,9 @@ import {
   UserCheck,
 } from "lucide-react";
 import {
+  ApiHttpError,
   changePassword,
+  fetchAnnouncements,
   fetchProfile,
   getAuthUser,
   getToken,
@@ -56,8 +58,21 @@ export default function ProfilePage() {
 
     if (current?.role === "admin") {
       const token = getToken();
-      setIsDemo(!token || token === "demo-local-token");
-      return;
+      if (!token || token === "demo-local-token") {
+        setIsDemo(true);
+        return;
+      }
+      let active = true;
+      fetchAnnouncements()
+        .then(() => {
+          if (active) setIsDemo(false);
+        })
+        .catch(() => {
+          if (active) setIsDemo(true);
+        });
+      return () => {
+        active = false;
+      };
     }
 
     let active = true;
@@ -84,21 +99,27 @@ export default function ProfilePage() {
     setStatusMessage(null);
     try {
       const updated = await updateProfile({
-        email: email.trim() || null,
-        phone: phone.trim() || null,
+        email: email.trim(),
+        phone: phone.trim(),
       });
       setProfile(updated);
+      setEmail(updated.email || "");
+      setPhone(updated.phone || "");
       setIsDemo(false);
       setStatusMessage("Đã cập nhật thông tin liên hệ sinh viên lên hệ thống.");
-    } catch {
-      setProfile((prev) => ({
-        ...prev,
-        email: email.trim() || null,
-        phone: phone.trim() || null,
-      }));
-      setStatusMessage(
-        "Đã cập nhật thông tin liên hệ trên giao diện (chế độ Demo cục bộ)."
-      );
+    } catch (err) {
+      if (!isDemo && err instanceof ApiHttpError) {
+        setStatusMessage(`Lỗi cập nhật hồ sơ: ${err.message}`);
+      } else {
+        setProfile((prev) => ({
+          ...prev,
+          email: email.trim() || null,
+          phone: phone.trim() || null,
+        }));
+        setStatusMessage(
+          "Đã cập nhật thông tin liên hệ trên giao diện (chế độ Demo cục bộ)."
+        );
+      }
     } finally {
       setSaving(false);
     }

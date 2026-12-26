@@ -60,6 +60,23 @@ public sealed class CoreRulesTests
     }
 
     [Fact]
+    public void PortalRules_CalculateCumulativeCpa_DeduplicatesRetakesByHighestGrade()
+    {
+        var entries = new[]
+        {
+            new CourseGradeEntry(CourseId: 1, Credits: 3, Gpa4: 3.5m, Status: "passed"),
+            new CourseGradeEntry(CourseId: 2, Credits: 3, Gpa4: 0.0m, Status: "failed"),
+            new CourseGradeEntry(CourseId: 2, Credits: 3, Gpa4: 3.0m, Status: "passed"), // học lại đạt B
+            new CourseGradeEntry(CourseId: 2, Credits: 3, Gpa4: null, Status: "in_progress"), // đang học cải thiện
+            new CourseGradeEntry(CourseId: 3, Credits: 4, Gpa4: 0.0m, Status: "failed"),
+            new CourseGradeEntry(CourseId: 3, Credits: 4, Gpa4: 0.0m, Status: "failed"), // trượt 2 lần vẫn tính 4 TC
+        };
+
+        // (3.5*3 + 3.0*3 + 0.0*4) / (3 + 3 + 4) = 19.5 / 10 = 1.95
+        Assert.Equal(1.95, PortalRules.CalculateCumulativeCpa(entries));
+    }
+
+    [Fact]
     public void PortalRules_ResolveTuitionStatus_Works()
     {
         Assert.Equal("paid", PortalRules.ResolveTuitionStatus(8450000, 8450000));
@@ -92,8 +109,19 @@ public sealed class CoreRulesTests
         Assert.True(PasswordHasher.Verify("password123", initSqlSeedHash));
         Assert.False(PasswordHasher.Verify("wrongpass", initSqlSeedHash));
 
+        const string legacySha256 = "sha256$ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
+        Assert.False(PasswordHasher.Verify("password123", legacySha256));
+
         var custom = PasswordHasher.Hash("MySecret!23");
         Assert.True(PasswordHasher.Verify("MySecret!23", custom));
         Assert.False(PasswordHasher.Verify("other", custom));
+    }
+
+    [Fact]
+    public void JwtTokenService_RejectsSecretShorterThan32Bytes()
+    {
+        Assert.Throws<ArgumentException>(() => JwtTokenService.BuildValidationKey(new string('a', 31)));
+        var key = JwtTokenService.BuildValidationKey(new string('a', 32));
+        Assert.Equal(256, key.KeySize);
     }
 }

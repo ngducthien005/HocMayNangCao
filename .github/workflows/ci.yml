@@ -164,6 +164,9 @@ jobs:
       - name: TypeScript typecheck
         run: npx tsc --noEmit
 
+      - name: Run frontend unit tests
+        run: npm test
+
       - name: Production build
         run: npm run build
 
@@ -178,7 +181,7 @@ jobs:
 
       - name: Validate docker-compose files
         env:
-          JWT_SECRET_KEY: ci-validation-secret
+          JWT_SECRET_KEY: ci-validation-secret-key-min-32-bytes
         run: |
           docker compose -f docker-compose.yml config -q
           docker compose -f docker-compose.prod.yml config -q

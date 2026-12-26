@@ -1,10 +1,13 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Threading.RateLimiting;
 using CoreApi.Modules.Auth;
 using CoreApi.Modules.Curriculum;
 using CoreApi.Modules.Portal;
 using CoreApi.Shared;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Yarp.ReverseProxy.Configuration;
@@ -128,6 +131,46 @@ builder.Services
 
 builder.Services.AddAuthorization();
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        var requestId = context.HttpContext.Items["RequestId"]?.ToString();
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter =
+                ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        }
+        await context.HttpContext.Response.WriteAsync(
+            JsonSerializer.Serialize(new
+            {
+                detail = "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 1 phút rồi thử lại.",
+                status_code = StatusCodes.Status429TooManyRequests,
+                request_id = requestId,
+            }),
+            token);
+    };
+
+    options.AddPolicy("auth-login", httpContext =>
+    {
+        // shortcut: per-process in-memory IP window, switch to Redis distributed limiter if running multiple CoreApi replicas
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: clientIp,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true,
+            });
+    });
+});
+
 var proxyRoutes = new[]
 {
     new RouteConfig
@@ -175,6 +218,7 @@ var app = builder.Build();
 
 app.UseMiddleware<RequestContextMiddleware>();
 app.UseCors();
+app.UseRateLimiter();
 
 app.UseSwagger();
 app.UseSwaggerUI(options =>

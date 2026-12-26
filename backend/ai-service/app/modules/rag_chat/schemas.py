@@ -21,8 +21,9 @@ class AskResponse(BaseModel):
     message_id: int
     answer: str
     citations: list[CitationDTO]
+    used_tools: list[str] = Field(default_factory=list)
     disclaimer: str = (
-        "Trợ lý AI chỉ mang tính tham khảo dựa trên tài liệu đã nạp. "
+        "Trợ lý AI chỉ mang tính tham khảo dựa trên dữ liệu học vụ & tài liệu đã nạp. "
         "Với vấn đề học vụ hoặc học phí quan trọng, vui lòng đối chiếu với Phòng Đào tạo."
     )
 
@@ -30,6 +31,18 @@ class AskResponse(BaseModel):
 class FeedbackRequest(BaseModel):
     feedback: int = Field(..., ge=-1, le=1, description="1 = thích, -1 = không thích")
     note: str | None = Field(default=None, max_length=500)
+
+
+class ResolveFeedbackRequest(BaseModel):
+    is_resolved: bool = True
+
+
+class AiProviderStatusDTO(BaseModel):
+    provider: str
+    mode: str
+    ready: bool
+    model: str
+    embed_model: str
 
 
 class ChatSessionDTO(BaseModel):
@@ -45,4 +58,5 @@ class ChatMessageDTO(BaseModel):
     citations: list[dict]
     feedback: int | None = None
     feedback_note: str | None = None
+    is_resolved: bool = False
     created_at: datetime

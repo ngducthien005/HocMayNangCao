@@ -6,8 +6,33 @@ public sealed record GradeCalculationResult(
     string? LetterGrade,
     string Status);
 
+public sealed record CourseGradeEntry(
+    int CourseId,
+    int Credits,
+    decimal? Gpa4,
+    string Status);
+
 public static class PortalRules
 {
+    public static double CalculateCumulativeCpa(IEnumerable<CourseGradeEntry> entries)
+    {
+        var bestPerCourse = entries
+            .Where(e => e.Credits > 0 && e.Gpa4.HasValue && e.Status is "passed" or "failed")
+            .GroupBy(e => e.CourseId)
+            .Select(g => (Credits: g.First().Credits, BestGpa4: (double)g.Max(x => x.Gpa4!.Value)));
+
+        double weightedPoints = 0.0;
+        int gradedCredits = 0;
+        foreach (var item in bestPerCourse)
+        {
+            weightedPoints += item.BestGpa4 * item.Credits;
+            gradedCredits += item.Credits;
+        }
+
+        return gradedCredits > 0
+            ? Math.Round(weightedPoints / gradedCredits, 2, MidpointRounding.AwayFromZero)
+            : 0.0;
+    }
     private static readonly (decimal Threshold, decimal Gpa, string Letter, string Status)[] GradeScale =
     [
         (8.5m, 4.0m, "A", "passed"),

@@ -1,3 +1,5 @@
+from fastapi import HTTPException
+
 from app.modules.roadmap.engine import CourseSpec, build_full_roadmap
 from app.modules.roadmap.schemas import (
     RecommendedCourseDTO,
@@ -79,8 +81,19 @@ class RoadmapService:
             "Bạn là trợ lý cố vấn học tập đại học. Chỉ diễn giải dựa trên danh sách môn học hợp lệ "
             "được hệ thống cung cấp; không tự bịa thêm môn học hay thay đổi điều kiện tiên quyết."
         )
-        ai_client = get_ai_client()
-        explanation = await ai_client.generate(system_prompt=system_prompt, user_prompt=safe_prompt)
+        try:
+            ai_client = get_ai_client()
+            explanation = await ai_client.generate(
+                system_prompt=system_prompt, user_prompt=safe_prompt
+            )
+        except HTTPException:
+            rec_names = ", ".join(
+                f"{c.code} ({c.name} - {c.credits} TC)" for c in result.next_semester_courses
+            ) or "Không còn học phần cần đăng ký"
+            explanation = (
+                f"Đề xuất từ Rule Engine HUCE ({result.next_semester_credits}/{max_credits} tín chỉ): "
+                f"{rec_names}. Các học phần bị chặn tiên quyết: {blocked_summary}."
+            )
 
         return RoadmapResponse(
             program_code=curriculum.code,

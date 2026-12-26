@@ -370,7 +370,27 @@ public sealed class CoreApiIntegrationTests
         Assert.Equal(HttpStatusCode.Created, stCreate.StatusCode);
         var stId = JsonDocument.Parse(await stCreate.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
 
-        // Nhập điểm cho SV mới
+        // Nhập điểm cho SV mới: trượt IT1020 kỳ 2024-2 (F=0.0), học lại đạt B (3.0) kỳ 2025-1, cộng IT1010 đạt A (4.0)
+        var grFail = await client.PostAsJsonAsync("/api/v1/portal/admin/grades", new
+        {
+            student_code = "22010999",
+            course_code = "IT1020",
+            semester = "2024-2",
+            process_score = 4.0,
+            final_score = 2.0,
+        });
+        Assert.Equal(HttpStatusCode.Created, grFail.StatusCode);
+
+        var grRetake = await client.PostAsJsonAsync("/api/v1/portal/admin/grades", new
+        {
+            student_code = "22010999",
+            course_code = "IT1020",
+            semester = "2025-1",
+            process_score = 7.5,
+            final_score = 7.5,
+        });
+        Assert.Equal(HttpStatusCode.Created, grRetake.StatusCode);
+
         var grCreate = await client.PostAsJsonAsync("/api/v1/portal/admin/grades", new
         {
             student_code = "22010999",
@@ -380,12 +400,35 @@ public sealed class CoreApiIntegrationTests
             final_score = 8.5,
         });
         Assert.Equal(HttpStatusCode.Created, grCreate.StatusCode);
+        int createdGradeId;
         using (var gDoc = JsonDocument.Parse(await grCreate.Content.ReadAsStringAsync()))
         {
+            createdGradeId = gDoc.RootElement.GetProperty("id").GetInt32();
             Assert.Equal("A", gDoc.RootElement.GetProperty("letter_grade").GetString());
             Assert.Equal(8.7, gDoc.RootElement.GetProperty("total_score_10").GetDouble());
             Assert.Equal(4.0, gDoc.RootElement.GetProperty("gpa_4").GetDouble());
         }
+
+        // Xóa trắng điểm cuối kỳ (final_score = null) đưa môn học về lại in_progress, sau đó khôi phục điểm A
+        var revertInProg = await client.PatchAsJsonAsync($"/api/v1/portal/admin/grades/{createdGradeId}", new
+        {
+            process_score = 9.0m,
+            final_score = (decimal?)null,
+        });
+        Assert.Equal(HttpStatusCode.OK, revertInProg.StatusCode);
+        using (var revDoc = JsonDocument.Parse(await revertInProg.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("in_progress", revDoc.RootElement.GetProperty("status").GetString());
+            Assert.Equal(JsonValueKind.Null, revDoc.RootElement.GetProperty("final_score").ValueKind);
+            Assert.Equal(JsonValueKind.Null, revDoc.RootElement.GetProperty("total_score_10").ValueKind);
+        }
+
+        var restoreGrade = await client.PatchAsJsonAsync($"/api/v1/portal/admin/grades/{createdGradeId}", new
+        {
+            process_score = 9.0m,
+            final_score = 8.5m,
+        });
+        Assert.Equal(HttpStatusCode.OK, restoreGrade.StatusCode);
 
         // Lịch thi bắt buộc exam_date
         var badExam = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
@@ -415,6 +458,14 @@ public sealed class CoreApiIntegrationTests
         });
         Assert.Equal(HttpStatusCode.Created, okExam.StatusCode);
 
+        var adminSchedules = await client.GetAsync("/api/v1/portal/admin/schedules?program_code=CNTT-K66");
+        Assert.Equal(HttpStatusCode.OK, adminSchedules.StatusCode);
+        using (var schDoc = JsonDocument.Parse(await adminSchedules.Content.ReadAsStringAsync()))
+        {
+            Assert.True(schDoc.RootElement.GetArrayLength() >= 1);
+            Assert.Equal("IT1010", schDoc.RootElement[0].GetProperty("course_code").GetString());
+        }
+
         // Học phí tự suy luận trạng thái
         var tuCreate = await client.PostAsJsonAsync("/api/v1/portal/admin/tuitions", new
         {
@@ -429,22 +480,106 @@ public sealed class CoreApiIntegrationTests
             Assert.Equal("partial", tDoc.RootElement.GetProperty("status").GetString());
         }
 
-        // Student dashboard & profile
+        // Student dashboard & profile: CPA học lại = (4.0*3 + 3.0*3)/6 = 3.50 (không bị tính đôi lần trượt 0.0)
         var svToken = await LoginAsync(client, "22010999", "password123");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", svToken);
         var dashResp = await client.GetAsync("/api/v1/portal/dashboard");
         Assert.Equal(HttpStatusCode.OK, dashResp.StatusCode);
         using (var dDoc = JsonDocument.Parse(await dashResp.Content.ReadAsStringAsync()))
         {
-            Assert.Equal(4.0, dDoc.RootElement.GetProperty("cpa").GetDouble());
-            Assert.Equal(1, dDoc.RootElement.GetProperty("gpa_history").GetArrayLength());
+            Assert.Equal(3.5, dDoc.RootElement.GetProperty("cpa").GetDouble());
+            Assert.Equal(6, dDoc.RootElement.GetProperty("earned_credits").GetInt32());
+            Assert.Equal(0, dDoc.RootElement.GetProperty("failed_count").GetInt32());
+            Assert.Equal(2, dDoc.RootElement.GetProperty("gpa_history").GetArrayLength());
         }
 
-        // Xóa sinh viên (cascade)
+        // Validation hồ sơ: SĐT quá 30 ký tự hoặc email sai định dạng trả 422 (không nổ 500), chuỗi rỗng xóa về null
+        var badPhoneResp = await client.PatchAsJsonAsync("/api/v1/portal/profile", new
+        {
+            phone = new string('9', 35),
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, badPhoneResp.StatusCode);
+
+        var badEmailResp = await client.PatchAsJsonAsync("/api/v1/portal/profile", new
+        {
+            email = "not-an-email",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, badEmailResp.StatusCode);
+
+        var clearProfileResp = await client.PatchAsJsonAsync("/api/v1/portal/profile", new
+        {
+            email = "",
+            phone = "",
+        });
+        Assert.Equal(HttpStatusCode.OK, clearProfileResp.StatusCode);
+        using (var pDoc = JsonDocument.Parse(await clearProfileResp.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(JsonValueKind.Null, pDoc.RootElement.GetProperty("email").ValueKind);
+            Assert.Equal(JsonValueKind.Null, pDoc.RootElement.GetProperty("phone").ValueKind);
+        }
+
+        // Xóa bản ghi điểm bằng API DELETE mới, sau đó xóa sinh viên (cascade)
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/portal/admin/grades/{createdGradeId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/v1/portal/admin/grades/{createdGradeId}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/portal/admin/students/{stId}")).StatusCode);
 
         var deletedLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "22010999", password = "password123" });
         Assert.Equal(HttpStatusCode.Unauthorized, deletedLogin.StatusCode);
+    }
+
+    [Fact]
+    public async Task Portal_CreateStudentTransactionRollback_And_LoginRateLimit_Work()
+    {
+        using var factory = new CoreApiFactory();
+        var client = factory.CreateClient();
+
+        // 1. Kiểm chứng Transaction Rollback: ép bước ghi bảng students lỗi constraint -> bảng users KHÔNG bị kẹt tài khoản mồ côi
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE students ADD CONSTRAINT chk_reject_orphan_test CHECK (student_code <> '22999999');");
+        }
+
+        var adminToken = await LoginAsync(client, "admin", "password123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var failedCreate = await client.PostAsJsonAsync("/api/v1/portal/admin/students", new
+        {
+            student_code = "22999999",
+            full_name = "Sinh Viên Lỗi Rollback",
+            class_name = "67IT1",
+            cohort = "K67",
+            program_code = "CNTT-K66",
+            password = "password123",
+        });
+        Assert.Equal(HttpStatusCode.InternalServerError, failedCreate.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var orphanExists = await db.Users.AnyAsync(u => u.Username == "22999999");
+            Assert.False(orphanExists);
+        }
+
+        // 2. Kiểm chứng Rate Limiter chống brute-force trên POST /api/v1/auth/login (tối đa 10 lượt/phút/IP, lượt thứ 11 trả 429)
+        // Đã dùng 1 lượt LoginAsync("admin") ở trên -> gửi thêm 9 lượt sai mật khẩu (tổng 10 lượt) vẫn trả 401, lượt thứ 11 trả 429
+        client.DefaultRequestHeaders.Authorization = null;
+        for (var i = 0; i < 9; i++)
+        {
+            var attempt = await client.PostAsJsonAsync(
+                "/api/v1/auth/login",
+                new { username = "21010001", password = $"wrong-pass-{i}" });
+            Assert.Equal(HttpStatusCode.Unauthorized, attempt.StatusCode);
+        }
+
+        var rateLimited = await client.PostAsJsonAsync(
+            "/api/v1/auth/login",
+            new { username = "21010001", password = "wrong-pass-10" });
+        Assert.Equal(HttpStatusCode.TooManyRequests, rateLimited.StatusCode);
+        using var rlDoc = JsonDocument.Parse(await rateLimited.Content.ReadAsStringAsync());
+        Assert.Equal(429, rlDoc.RootElement.GetProperty("status_code").GetInt32());
+        Assert.Contains("quá nhiều lần", rlDoc.RootElement.GetProperty("detail").GetString());
     }
 }

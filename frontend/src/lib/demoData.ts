@@ -536,11 +536,100 @@ export function computeDemoRoadmap(
 export function answerDemoRag(question: string): {
   answer: string;
   citations: Citation[];
+  usedTools?: string[];
   disclaimer: string;
 } {
   const q = question.toLowerCase();
   const disclaimer =
-    "Trợ lý AI chỉ mang tính tham khảo dựa trên tài liệu quy chế đã nạp. Với vấn đề học vụ hoặc học phí quan trọng, vui lòng đối chiếu với Phòng Đào tạo.";
+    "Trợ lý AI chỉ mang tính tham khảo dựa trên dữ liệu học vụ & tài liệu quy chế đã nạp. Với vấn đề học vụ hoặc học phí quan trọng, vui lòng đối chiếu với Phòng Đào tạo.";
+  const isPersonal =
+    q.includes("của em") ||
+    q.includes("của tôi") ||
+    q.includes("em đang") ||
+    q.includes("em còn") ||
+    q.includes("em nên") ||
+    q.includes("cpa") ||
+    q.includes("lịch thi") ||
+    q.includes("công nợ");
+
+  if (
+    isPersonal &&
+    (q.includes("lịch thi") || q.includes("lịch học") || q.includes("thời khóa biểu"))
+  ) {
+    return {
+      answer:
+        "Dựa trên dữ liệu cá nhân của bạn trên Cổng Đào tạo:\n• **Lịch học:** `IT2020` (Lập trình hướng đối tượng) — Thứ 2, Tiết 1-3 (06:45-09:15), phòng **H1-302** (ThS. Phạm Quang Minh).\n• **Lịch thi sắp tới:** `IT2020` — Thứ 6 ngày **16/01/2026**, Ca 1 (07:30-09:00), phòng **H2-204**.",
+      citations: [],
+      usedTools: ["Thời khóa biểu & Lịch thi"],
+      disclaimer,
+    };
+  }
+
+  if (
+    isPersonal &&
+    (q.includes("học phí") || q.includes("công nợ") || q.includes("nợ bao nhiêu"))
+  ) {
+    return {
+      answer:
+        "Tổng hợp công nợ học phí cá nhân của bạn:\n• **Học kỳ 2025-1:** 8.450.000 VNĐ — **Đã hoàn thành**.\n• **Học kỳ 2025-2 (Dự kiến):** Còn nợ **9.120.000 VNĐ** (chưa thanh toán, hạn nộp **25/01/2026**).\n• Lưu ý theo Quy chế 1486/QĐ-ĐHXDHN (Điều 19): sinh viên nộp học phí muộn sẽ không được đăng ký học tập ở học kỳ tiếp theo.",
+      citations: [
+        {
+          document_title: "Thông báo thu học phí năm học 2025-2026",
+          source_filename: "ke_hoach_thu_hoc_phi_2025_2026.pdf",
+          section_ref: "Mục 2 - Thời hạn và phương thức nộp học phí",
+          page_number: 2,
+          excerpt:
+            "Sinh viên hoàn thành học phí đúng thời hạn qua cổng thanh toán hoặc tài khoản VietinBank liên kết.",
+          score: 0.89,
+        },
+      ],
+      usedTools: ["Công nợ học phí cá nhân"],
+      disclaimer,
+    };
+  }
+
+  if (
+    isPersonal &&
+    (q.includes("lộ trình") || q.includes("kỳ tới") || q.includes("nên đăng ký"))
+  ) {
+    const plan = computeDemoRoadmap({
+      simulated_passed_codes: DEMO_TRANSCRIPT.in_progress_codes,
+      max_credits: 18,
+    });
+    const list = plan.next_semester_courses
+      .map((c) => `• \`${c.code}\` — **${c.name}** (${c.credits} TC): ${c.priority_reason}`)
+      .join("\n");
+    return {
+      answer: `Rule Engine đã đối chiếu bảng điểm cá nhân (CPA **${DEMO_TRANSCRIPT.cpa}**, tích lũy **${DEMO_TRANSCRIPT.earned_credits}/${DEMO_TRANSCRIPT.total_required_credits}** TC) và đề xuất **${plan.next_semester_credits} tín chỉ** cho kỳ tới:\n${list}`,
+      citations: [],
+      usedTools: ["Lộ trình học kỳ tới (Rule Engine)"],
+      disclaimer,
+    };
+  }
+
+  if (
+    isPersonal &&
+    (q.includes("cpa") || q.includes("bảng điểm") || q.includes("môn nợ") || q.includes("học bổng"))
+  ) {
+    return {
+      answer:
+        "Kết quả học tập cá nhân hiện tại của bạn (Ngành `CNTT-K66`):\n• **CPA tích lũy:** **2.58 / 4.00** (xếp hạng học lực Bình thường theo QĐ 1486/QĐ-ĐHXDHN).\n• **Tín chỉ tích lũy:** **10 / 150** tín chỉ (đang học `IT2020` - 3 TC).\n• **Học phần nợ (điểm F):** `IT1020` (Cấu trúc dữ liệu & Giải thuật - 3.6/10).\n• **Đối chiếu học bổng:** Hiện chưa đủ điều kiện học bổng Khá (yêu cầu GPA kỳ ≥ 3.20, tối thiểu 15 TC/kỳ và không có môn điểm F).",
+      citations: [
+        {
+          document_title:
+            "Quy định xét cấp học bổng và hỗ trợ sinh viên năm học 2025-2026",
+          source_filename: "quy_dinh_hoc_bong_huce.pdf",
+          section_ref: "Điều 3 - Tiêu chuẩn xét học bổng Khá, Giỏi, Xuất sắc",
+          page_number: 2,
+          excerpt:
+            "Loại Khá (GPA >= 3.20, ĐRL >= 80), Loại Giỏi (GPA >= 3.60, ĐRL >= 80), Loại Xuất sắc (GPA >= 3.60, ĐRL >= 90). Không xét sinh viên có môn điểm F.",
+          score: 0.93,
+        },
+      ],
+      usedTools: ["Bảng điểm & CPA cá nhân"],
+      disclaimer,
+    };
+  }
 
   if (q.includes("học bổng") || q.includes("3.2") || q.includes("gpa")) {
     return {

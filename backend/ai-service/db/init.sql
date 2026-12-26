@@ -147,8 +147,12 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     citations_json JSONB NOT NULL DEFAULT '[]'::jsonb,
     feedback SMALLINT CHECK (feedback IN (-1, 1)),
     feedback_note TEXT,
+    is_resolved BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE chat_messages
+    ADD COLUMN IF NOT EXISTS is_resolved BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- =====================================================================
 -- 5. Dữ liệu thật khởi tạo (Idempotent Seed Data)
