@@ -343,6 +343,19 @@ class TestPythonAiService(unittest.TestCase):
             session_id = ask_data["session_id"]
             msg_id = ask_data["message_id"]
 
+            # Lấy danh sách tin nhắn trong phiên hội thoại (kiểm tra schema ChatMessageDTO)
+            msgs_resp = client.get(
+                f"/api/v1/rag/sessions/{session_id}/messages",
+                headers=sv_headers,
+            )
+            self.assertEqual(msgs_resp.status_code, 200, msgs_resp.text)
+            msgs_data = msgs_resp.json()
+            self.assertGreaterEqual(len(msgs_data), 2)
+            self.assertEqual(msgs_data[0]["role"], "user")
+            self.assertIn("content", msgs_data[0])
+            self.assertEqual(msgs_data[-1]["role"], "assistant")
+            self.assertIn("content", msgs_data[-1])
+
             # Đánh dấu feedback kém (-1) -> Admin đọc được
             fb_resp = client.post(
                 f"/api/v1/rag/messages/{msg_id}/feedback",

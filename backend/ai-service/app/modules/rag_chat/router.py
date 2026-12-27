@@ -74,7 +74,7 @@ def list_messages(
     session_id: int,
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[AuthUser, Depends(get_current_user)],
-) -> list[ChatSessionDTO]:
+) -> list[ChatMessageDTO]:
     return _service.list_messages(db, user.user_id, session_id)
 
 
