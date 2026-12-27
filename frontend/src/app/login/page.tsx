@@ -20,8 +20,8 @@ import { DEMO_ANNOUNCEMENTS } from "@/lib/demoData";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [username, setUsername] = useState("21010001");
-  const [password, setPassword] = useState("password123");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [announcements, setAnnouncements] = useState<AnnouncementDTO[]>(
@@ -56,17 +56,11 @@ export default function LoginPage() {
       setError(
         err instanceof ApiHttpError
           ? err.message
-          : "Không thể kết nối máy chủ Backend hoặc sai thông tin đăng nhập. Bạn có thể dùng nút Vào nhanh chế độ Demo bên dưới."
+          : "Không thể kết nối máy chủ Backend hoặc sai thông tin đăng nhập."
       );
     } finally {
       setLoading(false);
     }
-  }
-
-  function handleDemoEnter(role: "student" | "admin") {
-    const uname = role === "admin" ? "admin" : "21010001";
-    setAuthSession("demo-local-token", uname, role);
-    router.push(role === "admin" ? "/admin" : "/");
   }
 
   return (
@@ -150,6 +144,7 @@ export default function LoginPage() {
                   id="username"
                   type="text"
                   required
+                  placeholder="Nhập mã sinh viên hoặc tên đăng nhập"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] py-2.5 pl-9 pr-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
@@ -173,6 +168,7 @@ export default function LoginPage() {
                   id="password"
                   type="password"
                   required
+                  placeholder="Nhập mật khẩu"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] py-2.5 pl-9 pr-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
@@ -195,58 +191,6 @@ export default function LoginPage() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </form>
-
-          {/* Quick Demo Helpers */}
-          <div className="mt-6 border-t border-[#CBD5E1] pt-5">
-            <p className="text-xs font-semibold text-[#475569]">
-              Tài khoản mẫu &amp; Xem nhanh giao diện:
-            </p>
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setUsername("21010001");
-                  setPassword("password123");
-                }}
-                className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-left text-xs transition-colors duration-150 hover:bg-[#E9EEF5]"
-              >
-                <span className="block font-semibold text-[#1E3A5F]">
-                  SV: 21010001
-                </span>
-                <span className="text-[#475569]">Mật khẩu: password123</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setUsername("admin");
-                  setPassword("password123");
-                }}
-                className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-left text-xs transition-colors duration-150 hover:bg-[#E9EEF5]"
-              >
-                <span className="block font-semibold text-[#1E3A5F]">
-                  Admin: admin
-                </span>
-                <span className="text-[#475569]">Mật khẩu: password123</span>
-              </button>
-            </div>
-
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleDemoEnter("student")}
-                className="rounded-lg border border-[#2563EB] bg-blue-50 px-3 py-2 text-xs font-semibold text-[#2563EB] transition-colors duration-150 hover:bg-blue-100"
-              >
-                Vào Demo Sinh viên
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoEnter("admin")}
-                className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] transition-colors duration-150 hover:bg-[#E9EEF5]"
-              >
-                Vào Demo Quản trị
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>
