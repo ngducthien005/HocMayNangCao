@@ -15,6 +15,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   core-api:
     image: ${CORE_API_IMAGE:-ghcr.io/ngducthien005/hocmaynangcao-core-api:latest}
@@ -27,7 +32,7 @@ services:
       AI_SERVICE_URL: http://ai-service:8001
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "${BACKEND_BIND_HOST:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
     healthcheck:
       test:
         [
@@ -42,6 +47,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   ai-service:
     image: ${AI_SERVICE_IMAGE:-ghcr.io/ngducthien005/hocmaynangcao-ai-service:latest}
@@ -70,15 +80,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-
-  frontend:
-    image: ${FRONTEND_IMAGE:-ghcr.io/ngducthien005/hocmaynangcao-frontend:latest}
-    container_name: da_hmnc_frontend
-    restart: unless-stopped
-    ports:
-      - "${FRONTEND_PORT:-3000}:3000"
-    depends_on:
-      - core-api
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   pg_data:
