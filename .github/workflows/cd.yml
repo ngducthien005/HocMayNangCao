@@ -181,7 +181,7 @@ jobs:
 
       - name: Set up Node.js 22
         if: vars.R2_DEPLOY_ENABLED == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
