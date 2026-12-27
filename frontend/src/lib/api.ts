@@ -133,6 +133,33 @@ export interface CourseDTO {
   prerequisite_codes: string[];
 }
 
+export interface ProgramSummaryDTO {
+  id: number;
+  code: string;
+  name: string;
+  total_required_credits: number;
+  max_credits_per_term: number;
+  min_credits_per_term: number;
+  course_count: number;
+  student_count: number;
+}
+
+export interface CreateProgramRequest {
+  code: string;
+  name: string;
+  total_required_credits: number;
+  max_credits_per_term: number;
+  min_credits_per_term: number;
+}
+
+export interface UpdateProgramRequest {
+  code?: string;
+  name?: string;
+  total_required_credits?: number;
+  max_credits_per_term?: number;
+  min_credits_per_term?: number;
+}
+
 export interface ProgramCurriculumDTO {
   id: number;
   code: string;
@@ -185,6 +212,7 @@ export interface AdminUpdateStudentRequest {
   full_name?: string;
   class_name?: string;
   cohort?: string;
+  program_code?: string;
   email?: string | null;
   phone?: string | null;
   advisor_name?: string | null;
@@ -619,6 +647,35 @@ export function updateAdminTuition(
   return apiFetch<AdminTuitionDTO>(`/portal/admin/tuitions/${tuitionId}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
+  });
+}
+
+export function fetchPrograms(): Promise<ProgramSummaryDTO[]> {
+  return apiFetch<ProgramSummaryDTO[]>("/curriculum/programs");
+}
+
+export function createProgram(
+  payload: CreateProgramRequest
+): Promise<ProgramSummaryDTO> {
+  return apiFetch<ProgramSummaryDTO>("/curriculum/programs", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateProgram(
+  programId: number,
+  payload: UpdateProgramRequest
+): Promise<ProgramSummaryDTO> {
+  return apiFetch<ProgramSummaryDTO>(`/curriculum/programs/${programId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteProgram(programId: number): Promise<void> {
+  return apiFetch<void>(`/curriculum/programs/${programId}`, {
+    method: "DELETE",
   });
 }
 

@@ -19,32 +19,48 @@ import {
   updateAnnouncement,
   type AdminStudentDTO,
   type AnnouncementDTO,
+  type ProgramSummaryDTO,
 } from "@/lib/api";
 import { DEMO_ANNOUNCEMENTS } from "@/lib/demoData";
 
 export default function StudentsAnnouncementsTab({
   students,
   setStudents,
+  programs,
   isDemo,
   onNotify,
+  onRefreshPrograms,
 }: {
   students: AdminStudentDTO[];
   setStudents: React.Dispatch<React.SetStateAction<AdminStudentDTO[]>>;
+  programs: ProgramSummaryDTO[];
   isDemo: boolean;
   onNotify: (msg: string, isError?: boolean) => void;
+  onRefreshPrograms?: () => void;
 }) {
   const [studentQuery, setStudentQuery] = useState("");
   const [newStCode, setNewStCode] = useState("");
   const [newStName, setNewStName] = useState("");
   const [newStClass, setNewStClass] = useState("67IT1");
   const [newStCohort, setNewStCohort] = useState("K67");
+  const [newStProgramCode, setNewStProgramCode] = useState(
+    programs[0]?.code || "CNTT-K66"
+  );
   const [newStEmail, setNewStEmail] = useState("");
   const [newStPassword, setNewStPassword] = useState("password123");
   const [editingStudentId, setEditingStudentId] = useState<number | null>(null);
   const [editStName, setEditStName] = useState("");
   const [editStClass, setEditStClass] = useState("");
   const [editStCohort, setEditStCohort] = useState("");
+  const [editStProgramCode, setEditStProgramCode] = useState("");
   const [editStEmail, setEditStEmail] = useState("");
+
+  useEffect(() => {
+    if (programs.length === 0) return;
+    setNewStProgramCode((prev) =>
+      programs.some((p) => p.code === prev) ? prev : programs[0].code
+    );
+  }, [programs]);
 
   const [announcements, setAnnouncements] =
     useState<AnnouncementDTO[]>(DEMO_ANNOUNCEMENTS);
@@ -73,18 +89,20 @@ export default function StudentsAnnouncementsTab({
   async function handleCreateStudent(e: React.FormEvent) {
     e.preventDefault();
     if (!newStCode.trim() || !newStName.trim()) return;
+    const chosenProgramCode = newStProgramCode || programs[0]?.code || "CNTT-K66";
     try {
       const created = await createAdminStudent({
         student_code: newStCode.trim(),
         full_name: newStName.trim(),
         class_name: newStClass.trim(),
         cohort: newStCohort.trim(),
-        program_code: "CNTT-K66",
+        program_code: chosenProgramCode,
         password: newStPassword,
         email: newStEmail.trim() || null,
       });
       setStudents((prev) => [...prev, created]);
-      onNotify(`Đã tạo sinh viên ${created.student_code} - ${created.full_name}.`);
+      onRefreshPrograms?.();
+      onNotify(`Đã tạo sinh viên ${created.student_code} - ${created.full_name} (${chosenProgramCode}).`);
       setNewStCode("");
       setNewStName("");
       setNewStEmail("");
@@ -96,6 +114,7 @@ export default function StudentsAnnouncementsTab({
           full_name: newStName.trim(),
           class_name: newStClass.trim(),
           cohort: newStCohort.trim(),
+          program_code: chosenProgramCode,
           email: newStEmail.trim() || `${newStCode.trim()}@st.huce.edu.vn`,
         };
         setStudents((prev) => [...prev, demoItem]);
@@ -115,9 +134,11 @@ export default function StudentsAnnouncementsTab({
         full_name: editStName.trim(),
         class_name: editStClass.trim(),
         cohort: editStCohort.trim(),
+        program_code: editStProgramCode || undefined,
         email: editStEmail.trim() || null,
       });
       setStudents((prev) => prev.map((s) => (s.id === studentId ? updated : s)));
+      onRefreshPrograms?.();
       setEditingStudentId(null);
       onNotify(`Đã cập nhật hồ sơ sinh viên ${updated.student_code}.`);
     } catch (err) {
@@ -130,6 +151,7 @@ export default function StudentsAnnouncementsTab({
                   full_name: editStName.trim(),
                   class_name: editStClass.trim(),
                   cohort: editStCohort.trim(),
+                  program_code: editStProgramCode || s.program_code,
                   email: editStEmail.trim() || null,
                 }
               : s
@@ -147,6 +169,7 @@ export default function StudentsAnnouncementsTab({
     try {
       await deleteAdminStudent(student.id);
       setStudents((prev) => prev.filter((s) => s.id !== student.id));
+      onRefreshPrograms?.();
       onNotify(`Đã xóa sinh viên ${student.student_code}.`);
     } catch (err) {
       if (isDemo) {
@@ -260,6 +283,7 @@ export default function StudentsAnnouncementsTab({
                 <th className="py-2 pr-4">Họ và tên</th>
                 <th className="py-2 pr-4">Lớp</th>
                 <th className="py-2 pr-4">Khóa</th>
+                <th className="py-2 pr-4">CTĐT</th>
                 <th className="py-2 pr-4">Email</th>
                 <th className="py-2 text-right">Thao tác</th>
               </tr>
@@ -308,6 +332,25 @@ export default function StudentsAnnouncementsTab({
                         s.cohort
                       )}
                     </td>
+                    <td className="py-2.5 pr-4 text-xs">
+                      {editing ? (
+                        <select
+                          value={editStProgramCode}
+                          onChange={(e) => setEditStProgramCode(e.target.value)}
+                          className="rounded border border-[#2563EB] bg-white px-2 py-1 text-xs text-[#0F172A]"
+                        >
+                          {programs.map((p) => (
+                            <option key={p.id} value={p.code}>
+                              {p.code}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="font-mono-code rounded bg-[#E9EEF5] px-2 py-0.5 text-xs font-semibold text-[#1E3A5F]">
+                          {s.program_code || "-"}
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2.5 pr-4 text-xs text-[#475569]">
                       {editing ? (
                         <input
@@ -347,6 +390,9 @@ export default function StudentsAnnouncementsTab({
                               setEditStName(s.full_name);
                               setEditStClass(s.class_name);
                               setEditStCohort(s.cohort);
+                              setEditStProgramCode(
+                                s.program_code || programs[0]?.code || ""
+                              );
                               setEditStEmail(s.email || "");
                             }}
                             aria-label={`Sửa sinh viên ${s.student_code}`}
@@ -419,6 +465,23 @@ export default function StudentsAnnouncementsTab({
               placeholder="Khóa (VD: K67)"
               className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]"
             />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#475569]">
+              Chương trình đào tạo (Ngành / Khóa)
+            </label>
+            <select
+              required
+              value={newStProgramCode}
+              onChange={(e) => setNewStProgramCode(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]"
+            >
+              {programs.map((p) => (
+                <option key={p.id} value={p.code}>
+                  {p.code} - {p.name}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <input

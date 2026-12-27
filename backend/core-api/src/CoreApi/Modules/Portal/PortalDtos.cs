@@ -64,6 +64,9 @@ public sealed class AdminUpdateStudentRequest
     [MinLength(2), MaxLength(20)]
     public string? Cohort { get; set; }
 
+    [MinLength(2), MaxLength(30)]
+    public string? ProgramCode { get; set; }
+
     public string? Email { get; set; }
     public string? Phone { get; set; }
     public string? AdvisorName { get; set; }

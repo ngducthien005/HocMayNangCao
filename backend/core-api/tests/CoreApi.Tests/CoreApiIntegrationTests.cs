@@ -582,4 +582,93 @@ public sealed class CoreApiIntegrationTests
         Assert.Equal(429, rlDoc.RootElement.GetProperty("status_code").GetInt32());
         Assert.Contains("quá nhiều lần", rlDoc.RootElement.GetProperty("detail").GetString());
     }
+
+    [Fact]
+    public async Task Curriculum_ProgramsCrud_And_SwitchStudentProgram_Work()
+    {
+        using var factory = new CoreApiFactory();
+        var client = factory.CreateClient();
+
+        var adminToken = await LoginAsync(client, "admin", "password123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        // 1. Lấy danh sách CTĐT ban đầu
+        var listResp = await client.GetAsync("/api/v1/curriculum/programs");
+        Assert.Equal(HttpStatusCode.OK, listResp.StatusCode);
+        using var listDoc = JsonDocument.Parse(await listResp.Content.ReadAsStringAsync());
+        Assert.Equal(1, listDoc.RootElement.GetArrayLength());
+        var originalId = listDoc.RootElement[0].GetProperty("id").GetInt32();
+        Assert.Equal("CNTT-K66", listDoc.RootElement[0].GetProperty("code").GetString());
+
+        // 2. Tạo CTĐT mới
+        var createResp = await client.PostAsJsonAsync("/api/v1/curriculum/programs", new
+        {
+            code = "kthm",
+            name = "Kỹ thuật phần mềm",
+            total_required_credits = 140,
+            max_credits_per_term = 24,
+            min_credits_per_term = 12,
+        });
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+        using var createDoc = JsonDocument.Parse(await createResp.Content.ReadAsStringAsync());
+        var newProgramId = createDoc.RootElement.GetProperty("id").GetInt32();
+        Assert.Equal("KTHM", createDoc.RootElement.GetProperty("code").GetString());
+
+        // 3. Chặn mã dành riêng & min > max
+        var reservedResp = await client.PostAsJsonAsync("/api/v1/curriculum/programs", new
+        {
+            code = "programs",
+            name = "Invalid",
+            total_required_credits = 120,
+            max_credits_per_term = 20,
+            min_credits_per_term = 12,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, reservedResp.StatusCode);
+
+        var badRangeResp = await client.PostAsJsonAsync("/api/v1/curriculum/programs", new
+        {
+            code = "KHMT",
+            name = "Khoa học máy tính",
+            total_required_credits = 120,
+            max_credits_per_term = 10,
+            min_credits_per_term = 15,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badRangeResp.StatusCode);
+
+        // 4. Đổi tên/mã CTĐT sẵn có (CNTT-K66 -> CNTT)
+        var patchOrigResp = await client.PatchAsJsonAsync($"/api/v1/curriculum/programs/{originalId}", new
+        {
+            code = "cntt",
+            name = "Công nghệ thông tin",
+        });
+        Assert.Equal(HttpStatusCode.OK, patchOrigResp.StatusCode);
+        using var patchOrigDoc = JsonDocument.Parse(await patchOrigResp.Content.ReadAsStringAsync());
+        Assert.Equal("CNTT", patchOrigDoc.RootElement.GetProperty("code").GetString());
+        Assert.Equal("Công nghệ thông tin", patchOrigDoc.RootElement.GetProperty("name").GetString());
+
+        // 5. Không cho xóa CTĐT còn sinh viên (409)
+        var deleteBusyResp = await client.DeleteAsync($"/api/v1/curriculum/programs/{originalId}");
+        Assert.Equal(HttpStatusCode.Conflict, deleteBusyResp.StatusCode);
+
+        // 6. Chuyển sinh viên 21010001 sang CTĐT KTHM
+        var studentsResp = await client.GetAsync("/api/v1/portal/admin/students");
+        Assert.Equal(HttpStatusCode.OK, studentsResp.StatusCode);
+        using var studentsDoc = JsonDocument.Parse(await studentsResp.Content.ReadAsStringAsync());
+        var studentId = studentsDoc.RootElement[0].GetProperty("id").GetInt32();
+
+        var switchResp = await client.PatchAsJsonAsync($"/api/v1/portal/admin/students/{studentId}", new
+        {
+            program_code = "KTHM",
+        });
+        Assert.Equal(HttpStatusCode.OK, switchResp.StatusCode);
+        using var switchDoc = JsonDocument.Parse(await switchResp.Content.ReadAsStringAsync());
+        Assert.Equal("KTHM", switchDoc.RootElement.GetProperty("program_code").GetString());
+
+        // 7. Giờ CTĐT cũ không còn sinh viên -> xóa được; CTĐT mới có sinh viên -> bị chặn 409
+        var deleteNewBusy = await client.DeleteAsync($"/api/v1/curriculum/programs/{newProgramId}");
+        Assert.Equal(HttpStatusCode.Conflict, deleteNewBusy.StatusCode);
+
+        var deleteOldOk = await client.DeleteAsync($"/api/v1/curriculum/programs/{originalId}");
+        Assert.Equal(HttpStatusCode.NoContent, deleteOldOk.StatusCode);
+    }
 }

@@ -6,6 +6,7 @@ import {
   createAdminGrade,
   deleteAdminGrade,
   fetchAdminStudentTranscript,
+  fetchCurriculum,
   updateAdminGrade,
   type AdminStudentDTO,
   type CourseDTO,
@@ -113,7 +114,10 @@ export default function GradesManagementTab({
   );
   const [transcript, setTranscript] =
     useState<StudentTranscriptDTO>(DEMO_TRANSCRIPT);
-  const [gradeCourseCode, setGradeCourseCode] = useState("IT2010");
+  const [studentCourses, setStudentCourses] = useState<CourseDTO[]>(courses);
+  const [gradeCourseCode, setGradeCourseCode] = useState(
+    courses[0]?.code || ""
+  );
   const [gradeSemester, setGradeSemester] = useState("2025-1");
   const [gradeProcess, setGradeProcess] = useState("8.0");
   const [gradeFinal, setGradeFinal] = useState("7.5");
@@ -130,10 +134,42 @@ export default function GradesManagementTab({
 
   useEffect(() => {
     if (!selectedStudentCode) return;
+    let active = true;
     fetchAdminStudentTranscript(selectedStudentCode)
-      .then((res) => setTranscript(res))
-      .catch(() => setTranscript(DEMO_TRANSCRIPT));
-  }, [selectedStudentCode]);
+      .then((res) => {
+        if (!active) return;
+        setTranscript(res);
+        if (res.program_code) {
+          fetchCurriculum(res.program_code)
+            .then((curr) => {
+              if (active) setStudentCourses(curr.courses);
+            })
+            .catch(() => {
+              if (active) setStudentCourses(courses);
+            });
+        } else {
+          setStudentCourses(courses);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setTranscript(DEMO_TRANSCRIPT);
+        setStudentCourses(courses);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedStudentCode, courses]);
+
+  useEffect(() => {
+    if (studentCourses.length === 0) {
+      setGradeCourseCode("");
+      return;
+    }
+    setGradeCourseCode((prev) =>
+      studentCourses.some((c) => c.code === prev) ? prev : studentCourses[0].code
+    );
+  }, [studentCourses]);
 
   async function handleCreateGrade(e: React.FormEvent) {
     e.preventDefault();
@@ -152,7 +188,7 @@ export default function GradesManagementTab({
       onNotify(`Đã nhập điểm môn ${gradeCourseCode} cho SV ${selectedStudentCode}.`);
     } catch (err) {
       if (isDemo) {
-        const courseObj = courses.find((c) => c.code === gradeCourseCode);
+        const courseObj = studentCourses.find((c) => c.code === gradeCourseCode);
         const metrics = computeDemoGradeMetrics(proc, fin);
         const fakeItem: GradeItemDTO = {
           id: Date.now(),
@@ -256,14 +292,15 @@ export default function GradesManagementTab({
         </div>
         <div>
           <label className="block text-xs font-semibold text-[#475569]">
-            Học phần
+            Học phần (CTĐT {transcript.program_code || "—"})
           </label>
           <select
             value={gradeCourseCode}
             onChange={(e) => setGradeCourseCode(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]"
+            disabled={studentCourses.length === 0}
+            className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] disabled:opacity-60"
           >
-            {courses.map((c) => (
+            {studentCourses.map((c) => (
               <option key={c.code} value={c.code}>
                 {c.code} - {c.name}
               </option>

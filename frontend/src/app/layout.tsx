@@ -6,7 +6,7 @@ import PortalShell from "@/components/PortalShell";
 export const metadata: Metadata = {
   title: "Cổng Thông tin Sinh viên HUCE & Trợ lý AI",
   description:
-    "Hệ thống quản lý sinh viên Modular Monolith tích hợp Trợ lý AI RAG & Gợi ý lộ trình học tập",
+    "Hệ thống quản lý sinh viên tích hợp Trợ lý AI RAG & Gợi ý lộ trình học tập",
 };
 
 export default function RootLayout({

@@ -373,9 +373,11 @@ function SidebarContent({
             <p className="text-sm font-bold leading-tight text-white">
               {isAdmin ? "Cổng Quản trị HUCE" : "Cổng Sinh viên HUCE"}
             </p>
-            <p className="text-xs text-slate-300">
-              {isAdmin ? "Quản trị Đào tạo & AI" : "Modular Monolith · AI"}
-            </p>
+            {isAdmin && (
+              <p className="text-xs text-slate-300">
+                Quản trị Đào tạo &amp; AI
+              </p>
+            )}
           </div>
         </Link>
 

@@ -86,8 +86,8 @@ export default function LoginPage() {
             Tra cứu học tập tập trung &amp; Tư vấn lộ trình tín chỉ thông minh
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-200">
-            Kiến trúc Modular Monolith kết hợp Cổng Sinh viên (Bảng điểm, Khung
-            CTĐT, TKB, Học phí) và Trợ lý AI RAG trích dẫn quy chế chính thức.
+            Hệ thống kết hợp Cổng Sinh viên (Bảng điểm, Khung CTĐT, TKB, Học
+            phí) và Trợ lý AI RAG trích dẫn quy chế chính thức.
           </p>
 
           <div className="mt-8 space-y-3">

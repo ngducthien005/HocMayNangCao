@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
@@ -9,8 +9,10 @@ import {
 } from "lucide-react";
 import {
   fetchCurriculum,
+  fetchPrograms,
   type AdminStudentDTO,
   type CourseDTO,
+  type ProgramSummaryDTO,
 } from "@/lib/api";
 import { DEMO_CURRICULUM } from "@/lib/demoData";
 import StudentsAnnouncementsTab from "@/components/admin/StudentsAnnouncementsTab";
@@ -19,6 +21,21 @@ import GradesManagementTab from "@/components/admin/GradesManagementTab";
 import SchedulesTuitionsTab from "@/components/admin/SchedulesTuitionsTab";
 
 type Fr9SubTab = "students" | "curriculum" | "grades" | "operations";
+
+function buildDemoPrograms(): ProgramSummaryDTO[] {
+  return [
+    {
+      id: DEMO_CURRICULUM.id,
+      code: DEMO_CURRICULUM.code,
+      name: DEMO_CURRICULUM.name,
+      total_required_credits: DEMO_CURRICULUM.total_required_credits,
+      max_credits_per_term: DEMO_CURRICULUM.max_credits_per_term,
+      min_credits_per_term: DEMO_CURRICULUM.min_credits_per_term,
+      course_count: DEMO_CURRICULUM.courses.length,
+      student_count: 3,
+    },
+  ];
+}
 
 export default function AdminPortalPanel({
   students,
@@ -32,13 +49,69 @@ export default function AdminPortalPanel({
   onNotify: (msg: string, isError?: boolean) => void;
 }) {
   const [subTab, setSubTab] = useState<Fr9SubTab>("students");
+  const [programs, setPrograms] = useState<ProgramSummaryDTO[]>(() =>
+    buildDemoPrograms()
+  );
+  const [selectedProgramCode, setSelectedProgramCode] = useState<string>(
+    DEMO_CURRICULUM.code
+  );
   const [courses, setCourses] = useState<CourseDTO[]>(DEMO_CURRICULUM.courses);
 
-  useEffect(() => {
-    fetchCurriculum("CNTT-K66")
-      .then((res) => setCourses(res.courses))
-      .catch(() => setCourses(DEMO_CURRICULUM.courses));
+  const refreshPrograms = useCallback(async () => {
+    try {
+      const list = await fetchPrograms();
+      if (list.length > 0) {
+        setPrograms(list);
+        setSelectedProgramCode((prev) =>
+          list.some((p) => p.code === prev) ? prev : list[0].code
+        );
+      } else {
+        setPrograms([]);
+      }
+    } catch {
+      // Giữ nguyên danh sách demo hiện tại khi chưa kết nối được Backend
+    }
   }, []);
+
+  useEffect(() => {
+    void refreshPrograms();
+  }, [refreshPrograms]);
+
+  useEffect(() => {
+    if (!selectedProgramCode) {
+      setCourses([]);
+      return;
+    }
+    let active = true;
+    fetchCurriculum(selectedProgramCode)
+      .then((res) => {
+        if (active) setCourses(res.courses);
+      })
+      .catch(() => {
+        if (!active) return;
+        if (isDemo && selectedProgramCode === DEMO_CURRICULUM.code) {
+          setCourses(DEMO_CURRICULUM.courses);
+        } else {
+          setCourses([]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedProgramCode, isDemo]);
+
+  const handleProgramRenamed = useCallback(
+    (oldCode: string, newCode: string) => {
+      if (oldCode === newCode) return;
+      setSelectedProgramCode((prev) => (prev === oldCode ? newCode : prev));
+      setStudents((prev) =>
+        prev.map((s) =>
+          s.program_code === oldCode ? { ...s, program_code: newCode } : s
+        )
+      );
+    },
+    [setStudents]
+  );
 
   return (
     <div className="space-y-6">
@@ -73,17 +146,25 @@ export default function AdminPortalPanel({
         <StudentsAnnouncementsTab
           students={students}
           setStudents={setStudents}
+          programs={programs}
           isDemo={isDemo}
           onNotify={onNotify}
+          onRefreshPrograms={refreshPrograms}
         />
       )}
 
       {subTab === "curriculum" && (
         <CurriculumPrereqTab
+          programs={programs}
+          setPrograms={setPrograms}
+          selectedProgramCode={selectedProgramCode}
+          setSelectedProgramCode={setSelectedProgramCode}
           courses={courses}
           setCourses={setCourses}
           isDemo={isDemo}
           onNotify={onNotify}
+          onProgramRenamed={handleProgramRenamed}
+          onRefreshPrograms={refreshPrograms}
         />
       )}
 
@@ -99,6 +180,9 @@ export default function AdminPortalPanel({
       {subTab === "operations" && (
         <SchedulesTuitionsTab
           students={students}
+          programs={programs}
+          selectedProgramCode={selectedProgramCode}
+          setSelectedProgramCode={setSelectedProgramCode}
           courses={courses}
           isDemo={isDemo}
           onNotify={onNotify}

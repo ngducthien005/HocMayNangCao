@@ -5,11 +5,171 @@ namespace CoreApi.Modules.Curriculum;
 
 public sealed class CurriculumService
 {
+    private static readonly HashSet<string> ReservedProgramCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "PROGRAMS",
+        "COURSES",
+        "PREREQUISITES",
+    };
+
     private readonly AppDbContext _db;
 
     public CurriculumService(AppDbContext db)
     {
         _db = db;
+    }
+
+    private static string NormalizeProgramCode(string rawCode)
+    {
+        var normalized = rawCode.Trim().ToUpperInvariant();
+        if (ReservedProgramCodes.Contains(normalized))
+        {
+            throw new ApiException(
+                StatusCodes.Status400BadRequest,
+                $"Mã chương trình đào tạo '{normalized}' là từ khóa dành riêng của hệ thống.");
+        }
+        return normalized;
+    }
+
+    public async Task<List<ProgramSummaryDto>> ListProgramsAsync(CancellationToken ct = default)
+    {
+        var programs = await _db.Programs
+            .AsNoTracking()
+            .OrderBy(x => x.Id)
+            .ToListAsync(ct);
+
+        var courseCounts = await _db.Courses
+            .AsNoTracking()
+            .GroupBy(x => x.ProgramId)
+            .Select(g => new { ProgramId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.ProgramId, x => x.Count, ct);
+
+        var studentCounts = await _db.Students
+            .AsNoTracking()
+            .GroupBy(x => x.ProgramId)
+            .Select(g => new { ProgramId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.ProgramId, x => x.Count, ct);
+
+        return programs.Select(p => new ProgramSummaryDto(
+            p.Id,
+            p.Code,
+            p.Name,
+            p.TotalRequiredCredits,
+            p.MaxCreditsPerTerm,
+            p.MinCreditsPerTerm,
+            courseCounts.GetValueOrDefault(p.Id),
+            studentCounts.GetValueOrDefault(p.Id))).ToList();
+    }
+
+    public async Task<ProgramSummaryDto> CreateProgramAsync(CreateProgramRequest payload, CancellationToken ct = default)
+    {
+        var normalizedCode = NormalizeProgramCode(payload.Code);
+        if (payload.MinCreditsPerTerm > payload.MaxCreditsPerTerm)
+        {
+            throw new ApiException(
+                StatusCodes.Status400BadRequest,
+                "Số tín chỉ tối thiểu mỗi kỳ không được lớn hơn số tín chỉ tối đa.");
+        }
+
+        var exists = await _db.Programs.AnyAsync(x => x.Code.ToUpper() == normalizedCode, ct);
+        if (exists)
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, $"Mã chương trình đào tạo {normalizedCode} đã tồn tại.");
+        }
+
+        var created = new ProgramEntity
+        {
+            Code = normalizedCode,
+            Name = payload.Name.Trim(),
+            TotalRequiredCredits = payload.TotalRequiredCredits,
+            MaxCreditsPerTerm = payload.MaxCreditsPerTerm,
+            MinCreditsPerTerm = payload.MinCreditsPerTerm,
+        };
+        _db.Programs.Add(created);
+        await _db.SaveChangesAsync(ct);
+
+        return new ProgramSummaryDto(
+            created.Id,
+            created.Code,
+            created.Name,
+            created.TotalRequiredCredits,
+            created.MaxCreditsPerTerm,
+            created.MinCreditsPerTerm,
+            0,
+            0);
+    }
+
+    public async Task<ProgramSummaryDto> UpdateProgramAsync(
+        int programId,
+        UpdateProgramRequest payload,
+        CancellationToken ct = default)
+    {
+        var program = await _db.Programs.FirstOrDefaultAsync(x => x.Id == programId, ct);
+        if (program is null)
+        {
+            throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy chương trình đào tạo.");
+        }
+
+        if (payload.Code is not null)
+        {
+            var normalizedCode = NormalizeProgramCode(payload.Code);
+            var duplicate = await _db.Programs.AnyAsync(
+                x => x.Id != programId && x.Code.ToUpper() == normalizedCode, ct);
+            if (duplicate)
+            {
+                throw new ApiException(
+                    StatusCodes.Status409Conflict,
+                    $"Mã chương trình đào tạo {normalizedCode} đã tồn tại.");
+            }
+            program.Code = normalizedCode;
+        }
+
+        if (payload.Name is not null) program.Name = payload.Name.Trim();
+        if (payload.TotalRequiredCredits.HasValue) program.TotalRequiredCredits = payload.TotalRequiredCredits.Value;
+        if (payload.MaxCreditsPerTerm.HasValue) program.MaxCreditsPerTerm = payload.MaxCreditsPerTerm.Value;
+        if (payload.MinCreditsPerTerm.HasValue) program.MinCreditsPerTerm = payload.MinCreditsPerTerm.Value;
+
+        if (program.MinCreditsPerTerm > program.MaxCreditsPerTerm)
+        {
+            throw new ApiException(
+                StatusCodes.Status400BadRequest,
+                "Số tín chỉ tối thiểu mỗi kỳ không được lớn hơn số tín chỉ tối đa.");
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        var courseCount = await _db.Courses.AsNoTracking().CountAsync(x => x.ProgramId == programId, ct);
+        var studentCount = await _db.Students.AsNoTracking().CountAsync(x => x.ProgramId == programId, ct);
+
+        return new ProgramSummaryDto(
+            program.Id,
+            program.Code,
+            program.Name,
+            program.TotalRequiredCredits,
+            program.MaxCreditsPerTerm,
+            program.MinCreditsPerTerm,
+            courseCount,
+            studentCount);
+    }
+
+    public async Task DeleteProgramAsync(int programId, CancellationToken ct = default)
+    {
+        var program = await _db.Programs.FirstOrDefaultAsync(x => x.Id == programId, ct);
+        if (program is null)
+        {
+            throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy chương trình đào tạo.");
+        }
+
+        var hasStudents = await _db.Students.AnyAsync(x => x.ProgramId == programId, ct);
+        if (hasStudents)
+        {
+            throw new ApiException(
+                StatusCodes.Status409Conflict,
+                "Không thể xóa CTĐT đang có sinh viên theo học. Vui lòng chuyển sinh viên sang CTĐT khác trước.");
+        }
+
+        _db.Programs.Remove(program);
+        await _db.SaveChangesAsync(ct);
     }
 
     private async Task<CourseDto> ToCourseDtoAsync(Course course, CancellationToken ct)
@@ -48,10 +208,22 @@ public sealed class CurriculumService
         string? programCode = null,
         CancellationToken ct = default)
     {
-        var targetCode = string.IsNullOrWhiteSpace(programCode) ? "CNTT-K66" : programCode.Trim();
-        var program = programId.HasValue
-            ? await _db.Programs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == programId.Value, ct)
-            : await _db.Programs.AsNoTracking().FirstOrDefaultAsync(x => x.Code == targetCode, ct);
+        ProgramEntity? program;
+        if (programId.HasValue)
+        {
+            program = await _db.Programs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == programId.Value, ct);
+        }
+        else if (string.IsNullOrWhiteSpace(programCode))
+        {
+            program = await _db.Programs.AsNoTracking().OrderBy(x => x.Id).FirstOrDefaultAsync(ct);
+        }
+        else
+        {
+            var targetCode = programCode.Trim();
+            var upperCode = targetCode.ToUpperInvariant();
+            program = await _db.Programs.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Code == targetCode || x.Code == upperCode, ct);
+        }
 
         if (program is null)
         {
@@ -137,7 +309,9 @@ public sealed class CurriculumService
     public async Task<CourseDto> CreateCourseAsync(CreateCourseRequest payload, CancellationToken ct = default)
     {
         var programCode = payload.ProgramCode.Trim();
-        var program = await _db.Programs.AsNoTracking().FirstOrDefaultAsync(x => x.Code == programCode, ct);
+        var upperProgramCode = programCode.ToUpperInvariant();
+        var program = await _db.Programs.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Code == programCode || x.Code == upperProgramCode, ct);
         if (program is null)
             throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy mã CTĐT.");
 

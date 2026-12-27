@@ -12,23 +12,30 @@ import {
   type AdminStudentDTO,
   type AdminTuitionDTO,
   type CourseDTO,
+  type ProgramSummaryDTO,
   type ScheduleItemDTO,
 } from "@/lib/api";
 import { DEMO_SCHEDULES, DEMO_TUITIONS } from "@/lib/demoData";
 
 export default function SchedulesTuitionsTab({
   students,
+  programs,
+  selectedProgramCode,
+  setSelectedProgramCode,
   courses,
   isDemo,
   onNotify,
 }: {
   students: AdminStudentDTO[];
+  programs: ProgramSummaryDTO[];
+  selectedProgramCode: string;
+  setSelectedProgramCode: React.Dispatch<React.SetStateAction<string>>;
   courses: CourseDTO[];
   isDemo: boolean;
   onNotify: (msg: string, isError?: boolean) => void;
 }) {
   const [schedules, setSchedules] = useState<ScheduleItemDTO[]>(DEMO_SCHEDULES);
-  const [schCourseCode, setSchCourseCode] = useState("IT2020");
+  const [schCourseCode, setSchCourseCode] = useState(courses[0]?.code || "");
   const [schSemester, setSchSemester] = useState("2025-2");
   const [schType, setSchType] = useState<"class" | "exam">("class");
   const [schDay, setSchDay] = useState("Thứ 3");
@@ -72,11 +79,22 @@ export default function SchedulesTuitionsTab({
     }
   }, [students, tuiStudentCode]);
 
+  useEffect(() => {
+    if (courses.length === 0) {
+      setSchCourseCode("");
+      return;
+    }
+    setSchCourseCode((prev) =>
+      courses.some((c) => c.code === prev) ? prev : courses[0].code
+    );
+  }, [courses]);
+
   async function handleCreateSchedule(e: React.FormEvent) {
     e.preventDefault();
+    if (!selectedProgramCode || !schCourseCode) return;
     try {
       const created = await createAdminSchedule({
-        program_code: "CNTT-K66",
+        program_code: selectedProgramCode,
         course_code: schCourseCode,
         semester: schSemester.trim(),
         schedule_type: schType,
@@ -205,11 +223,28 @@ export default function SchedulesTuitionsTab({
               Tạo Thời khóa biểu / Lịch thi
             </h2>
           </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#475569]">
+              Chương trình đào tạo
+            </label>
+            <select
+              value={selectedProgramCode}
+              onChange={(e) => setSelectedProgramCode(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A]"
+            >
+              {programs.map((p) => (
+                <option key={p.id} value={p.code}>
+                  {p.code} - {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <select
               value={schCourseCode}
               onChange={(e) => setSchCourseCode(e.target.value)}
-              className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A]"
+              disabled={courses.length === 0}
+              className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A] disabled:opacity-60"
             >
               {courses.map((c) => (
                 <option key={c.code} value={c.code}>

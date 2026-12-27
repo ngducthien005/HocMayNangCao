@@ -15,6 +15,36 @@ public sealed class CurriculumController : ControllerBase
         _service = service;
     }
 
+    [HttpGet("programs")]
+    [Authorize]
+    public async Task<ActionResult<List<ProgramSummaryDto>>> ListPrograms(CancellationToken ct)
+    {
+        return Ok(await _service.ListProgramsAsync(ct));
+    }
+
+    [HttpPost("programs")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<ActionResult<ProgramSummaryDto>> CreateProgram([FromBody] CreateProgramRequest payload, CancellationToken ct)
+    {
+        var created = await _service.CreateProgramAsync(payload, ct);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    [HttpPatch("programs/{programId:int}")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<ActionResult<ProgramSummaryDto>> UpdateProgram(int programId, [FromBody] UpdateProgramRequest payload, CancellationToken ct)
+    {
+        return Ok(await _service.UpdateProgramAsync(programId, payload, ct));
+    }
+
+    [HttpDelete("programs/{programId:int}")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> DeleteProgram(int programId, CancellationToken ct)
+    {
+        await _service.DeleteProgramAsync(programId, ct);
+        return NoContent();
+    }
+
     [HttpPost("courses")]
     [Authorize(Roles = Roles.Admin)]
     public async Task<ActionResult<CourseDto>> CreateCourse([FromBody] CreateCourseRequest payload, CancellationToken ct)

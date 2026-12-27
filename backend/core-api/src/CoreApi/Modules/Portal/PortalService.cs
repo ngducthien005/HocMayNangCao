@@ -423,6 +423,13 @@ public sealed class PortalService
         if (payload.FullName is not null) student.FullName = payload.FullName.Trim();
         if (payload.ClassName is not null) student.ClassName = payload.ClassName.Trim();
         if (payload.Cohort is not null) student.Cohort = payload.Cohort.Trim();
+        if (!string.IsNullOrWhiteSpace(payload.ProgramCode))
+        {
+            var targetProgram = await _curriculumService.GetProgramCurriculumAsync(
+                programCode: payload.ProgramCode.Trim(),
+                ct: ct);
+            student.ProgramId = targetProgram.Id;
+        }
         if (payload.Email is not null) student.Email = string.IsNullOrWhiteSpace(payload.Email) ? null : payload.Email.Trim();
         if (payload.Phone is not null) student.Phone = string.IsNullOrWhiteSpace(payload.Phone) ? null : payload.Phone.Trim();
         if (payload.AdvisorName is not null) student.AdvisorName = string.IsNullOrWhiteSpace(payload.AdvisorName) ? null : payload.AdvisorName.Trim();
