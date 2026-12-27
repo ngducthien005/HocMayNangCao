@@ -39,7 +39,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Prepare lowercase image names & tags
         id: prep
@@ -127,7 +127,7 @@ jobs:
 
       - name: Checkout repository
         if: vars.DEPLOY_ENABLED == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Deploy via SSH + Docker Compose
         if: vars.DEPLOY_ENABLED == 'true'
@@ -177,7 +177,7 @@ jobs:
 
       - name: Checkout repository
         if: vars.R2_DEPLOY_ENABLED == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js 22
         if: vars.R2_DEPLOY_ENABLED == 'true'
