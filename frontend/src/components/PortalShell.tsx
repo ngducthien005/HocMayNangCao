@@ -26,7 +26,12 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { AUTH_CHANGED_EVENT, clearAuthSession, getAuthUser } from "@/lib/api";
+import {
+  AUTH_CHANGED_EVENT,
+  clearAuthSession,
+  getAuthUser,
+  getToken,
+} from "@/lib/api";
 import { useAiChat } from "@/components/AiChatContext";
 import FloatingAiWidget from "@/components/FloatingAiWidget";
 
@@ -87,6 +92,9 @@ export default function PortalShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const normalizedPath =
+    pathname && pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname || "/";
+  const isLoginPage = normalizedPath === "/login";
   const router = useRouter();
   const { openChat, isOpen } = useAiChat();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -95,19 +103,40 @@ export default function PortalShell({
     username: string;
     role: string;
   } | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const isAdmin = authUser?.role === "admin";
   const isAdminRedirecting =
-    isAdmin && ["/", "/academics", "/roadmap"].includes(pathname);
+    isAdmin && ["/", "/academics", "/roadmap"].includes(normalizedPath);
+  const isStudentRedirecting =
+    Boolean(authUser) && !isAdmin && normalizedPath === "/admin";
 
   useEffect(() => {
     const syncAuth = () => {
+      if (getToken() === "demo-local-token") {
+        clearAuthSession();
+      }
       const current = getAuthUser();
       setAuthUser(current);
+      setAuthChecked(true);
+      if (!current) {
+        if (!isLoginPage) {
+          router.replace("/login");
+        }
+        return;
+      }
+      if (isLoginPage) {
+        router.replace(current.role === "admin" ? "/admin" : "/");
+        return;
+      }
       if (
-        current?.role === "admin" &&
-        ["/", "/academics", "/roadmap"].includes(pathname)
+        current.role === "admin" &&
+        ["/", "/academics", "/roadmap"].includes(normalizedPath)
       ) {
         router.replace("/admin");
+        return;
+      }
+      if (current.role !== "admin" && normalizedPath === "/admin") {
+        router.replace("/");
       }
     };
     syncAuth();
@@ -117,11 +146,11 @@ export default function PortalShell({
       window.removeEventListener(AUTH_CHANGED_EVENT, syncAuth);
       window.removeEventListener("storage", syncAuth);
     };
-  }, [pathname, router]);
+  }, [isLoginPage, normalizedPath, router]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
-  }, [pathname]);
+  }, [normalizedPath]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -132,8 +161,18 @@ export default function PortalShell({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileMenuOpen]);
 
-  if (pathname === "/login") {
+  if (isLoginPage) {
     return <>{children}</>;
+  }
+
+  if (!authChecked || !authUser) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6 text-sm text-[#475569]">
+        <div className="rounded-xl border border-[#CBD5E1] bg-white px-6 py-4 shadow-sm">
+          Đang chuyển hướng đến trang đăng nhập...
+        </div>
+      </div>
+    );
   }
 
   function handleLogout() {
@@ -143,7 +182,7 @@ export default function PortalShell({
   }
 
   function handleOpenChatAssistant() {
-    if (pathname === "/assistant") {
+    if (normalizedPath === "/assistant") {
       document.getElementById("assistant-chat-input")?.focus();
       return;
     }
@@ -154,7 +193,7 @@ export default function PortalShell({
     e.preventDefault();
     const q = searchQuery.trim();
     if (!q) return;
-    if (pathname === "/assistant") {
+    if (normalizedPath === "/assistant") {
       openChat(q, true);
       document.getElementById("assistant-chat-input")?.focus();
     } else {
@@ -168,7 +207,7 @@ export default function PortalShell({
       {/* Desktop Sticky Sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col bg-[#1E3A5F] text-slate-100 lg:sticky lg:top-0 lg:flex lg:h-screen">
         <SidebarContent
-          pathname={pathname}
+          pathname={normalizedPath}
           authUser={authUser}
           onOpenCornerChat={handleOpenChatAssistant}
           onLogout={handleLogout}
@@ -195,7 +234,7 @@ export default function PortalShell({
               </button>
             </div>
             <SidebarContent
-              pathname={pathname}
+              pathname={normalizedPath}
               authUser={authUser}
               onOpenCornerChat={() => {
                 setMobileMenuOpen(false);
@@ -247,12 +286,12 @@ export default function PortalShell({
               HK2 2025-2026
             </span>
 
-            {!isAdmin && pathname !== "/admin" && (
+            {!isAdmin && normalizedPath !== "/admin" && (
               <button
                 type="button"
                 onClick={handleOpenChatAssistant}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
-                  pathname === "/assistant" || isOpen
+                  normalizedPath === "/assistant" || isOpen
                     ? "border-[#1E3A5F] bg-[#1E3A5F] text-white"
                     : "border-[#CBD5E1] bg-white text-[#1E3A5F] hover:bg-[#E9EEF5]"
                 }`}
@@ -263,13 +302,11 @@ export default function PortalShell({
             )}
 
             <Link
-              href={authUser ? (isAdmin ? "/admin" : "/profile") : "/login"}
+              href={isAdmin ? "/admin" : "/profile"}
               className="inline-flex items-center gap-2 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A] transition-colors duration-150 hover:bg-[#E9EEF5]"
             >
               <span className="h-2 w-2 rounded-full bg-[#15803D]" />
-              <span>
-                {authUser ? authUser.username : "SV 21010001 (Demo)"}
-              </span>
+              <span>{authUser.username}</span>
               {isAdmin && (
                 <span className="rounded bg-[#1E3A5F]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#1E3A5F]">
                   Quản trị
@@ -283,6 +320,10 @@ export default function PortalShell({
           {isAdminRedirecting ? (
             <div className="rounded-xl border border-[#CBD5E1] bg-white p-6 text-sm text-[#475569]">
               Đang chuyển hướng sang Cổng Quản trị...
+            </div>
+          ) : isStudentRedirecting ? (
+            <div className="rounded-xl border border-[#CBD5E1] bg-white p-6 text-sm text-[#475569]">
+              Đang chuyển hướng sang Cổng Sinh viên...
             </div>
           ) : (
             children

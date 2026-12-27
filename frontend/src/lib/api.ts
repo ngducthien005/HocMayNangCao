@@ -374,9 +374,10 @@ export function getToken(): string | null {
 
 export function getAuthUser(): { username: string; role: string } | null {
   if (typeof window === "undefined") return null;
+  const token = localStorage.getItem("portal_token");
   const username = localStorage.getItem("portal_username");
   const role = localStorage.getItem("portal_role");
-  if (!username) return null;
+  if (!token || token === "demo-local-token" || !username) return null;
   return { username, role: role || "student" };
 }
 
