@@ -118,15 +118,19 @@ jobs:
     runs-on: ubuntu-latest
     needs: publish
     environment: production
-    if: >-
-      (github.event_name != 'workflow_dispatch' || inputs.deploy_backend) &&
-      vars.DEPLOY_ENABLED == 'true'
+    if: github.event_name != 'workflow_dispatch' || inputs.deploy_backend
 
     steps:
+      - name: Skip notice (DEPLOY_ENABLED != true)
+        if: vars.DEPLOY_ENABLED != 'true'
+        run: echo "Skipping VPS backend deploy because DEPLOY_ENABLED is not set to 'true' in the 'production' environment."
+
       - name: Checkout repository
+        if: vars.DEPLOY_ENABLED == 'true'
         uses: actions/checkout@v4
 
       - name: Deploy via SSH + Docker Compose
+        if: vars.DEPLOY_ENABLED == 'true'
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
@@ -164,15 +168,19 @@ jobs:
     name: Build & Sync Frontend to Cloudflare R2
     runs-on: ubuntu-latest
     environment: production
-    if: >-
-      (github.event_name != 'workflow_dispatch' || inputs.deploy_frontend) &&
-      vars.R2_DEPLOY_ENABLED == 'true'
+    if: github.event_name != 'workflow_dispatch' || inputs.deploy_frontend
 
     steps:
+      - name: Skip notice (R2_DEPLOY_ENABLED != true)
+        if: vars.R2_DEPLOY_ENABLED != 'true'
+        run: echo "Skipping Cloudflare R2 frontend deploy because R2_DEPLOY_ENABLED is not set to 'true' in the 'production' environment."
+
       - name: Checkout repository
+        if: vars.R2_DEPLOY_ENABLED == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Node.js 22
+        if: vars.R2_DEPLOY_ENABLED == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -180,10 +188,12 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install frontend dependencies
+        if: vars.R2_DEPLOY_ENABLED == 'true'
         working-directory: frontend
         run: npm ci
 
       - name: Build static export (frontend/out)
+        if: vars.R2_DEPLOY_ENABLED == 'true'
         working-directory: frontend
         env:
           NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.sinhvienql.io.vn/api/v1' }}
@@ -191,9 +201,11 @@ jobs:
         run: npm run build
 
       - name: Verify static export output
+        if: vars.R2_DEPLOY_ENABLED == 'true'
         run: test -f frontend/out/index.html
 
       - name: Sync frontend/out to Cloudflare R2
+        if: vars.R2_DEPLOY_ENABLED == 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -221,6 +233,7 @@ jobs:
             --delete
 
       - name: Write frontend deploy summary
+        if: vars.R2_DEPLOY_ENABLED == 'true'
         run: |
           {
             echo "### Frontend Deployed to Cloudflare R2"
