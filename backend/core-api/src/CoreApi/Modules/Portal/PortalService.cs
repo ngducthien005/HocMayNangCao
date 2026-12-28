@@ -466,7 +466,7 @@ public sealed class PortalService
     public async Task<GradeItemDto> CreateGradeAdminAsync(AdminCreateGradeRequest payload, CancellationToken ct = default)
     {
         var student = await RequireStudentByCodeAsync(payload.StudentCode, ct);
-        var course = await _curriculumService.GetCourseByCodeAsync(payload.CourseCode, ct);
+        var course = await _curriculumService.GetCourseByCodeAsync(payload.CourseCode, student.ProgramId, ct);
         var semester = payload.Semester.Trim();
 
         var exists = await _db.EnrollmentsGrades.AnyAsync(
@@ -602,7 +602,7 @@ public sealed class PortalService
     public async Task<ScheduleItemDto> CreateScheduleAdminAsync(AdminCreateScheduleRequest payload, CancellationToken ct = default)
     {
         var program = await _curriculumService.GetProgramCurriculumAsync(programCode: payload.ProgramCode.Trim(), ct: ct);
-        var course = await _curriculumService.GetCourseByCodeAsync(payload.CourseCode, ct);
+        var course = await _curriculumService.GetCourseByCodeAsync(payload.CourseCode, program.Id, ct);
 
         if (payload.ScheduleType == "exam" && !payload.ExamDate.HasValue)
         {

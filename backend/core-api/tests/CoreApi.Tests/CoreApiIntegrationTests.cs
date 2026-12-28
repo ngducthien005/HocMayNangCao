@@ -671,4 +671,123 @@ public sealed class CoreApiIntegrationTests
         var deleteOldOk = await client.DeleteAsync($"/api/v1/curriculum/programs/{originalId}");
         Assert.Equal(HttpStatusCode.NoContent, deleteOldOk.StatusCode);
     }
+
+    [Fact]
+    public async Task Curriculum_MultiProgramSameCourseCode_And14Credits_Work()
+    {
+        using var factory = new CoreApiFactory();
+        var client = factory.CreateClient();
+
+        var adminToken = await LoginAsync(client, "admin", "password123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        // 1. Tạo CTĐT CNTT-K67 song song CNTT-K66
+        var k67Resp = await client.PostAsJsonAsync("/api/v1/curriculum/programs", new
+        {
+            code = "CNTT-K67",
+            name = "Công nghệ thông tin - Khoa học máy tính (K67)",
+            total_required_credits = 180,
+            max_credits_per_term = 22,
+            min_credits_per_term = 14,
+        });
+        Assert.Equal(HttpStatusCode.Created, k67Resp.StatusCode);
+
+        // 2. Thêm cùng mã môn 538801 (3 TC) và 607781 (14 TC) vào cả CNTT-K66 và CNTT-K67
+        foreach (var progCode in new[] { "CNTT-K66", "CNTT-K67" })
+        {
+            var cBase = await client.PostAsJsonAsync("/api/v1/curriculum/courses", new
+            {
+                program_code = progCode,
+                code = "538801",
+                name = "Nhập môn lập trình",
+                credits = 3,
+                recommended_semester = 1,
+                is_required = true,
+                category = "Cơ sở ngành",
+            });
+            Assert.Equal(HttpStatusCode.Created, cBase.StatusCode);
+
+            var cThesis = await client.PostAsJsonAsync("/api/v1/curriculum/courses", new
+            {
+                program_code = progCode,
+                code = "607781",
+                name = "Đồ án tốt nghiệp",
+                credits = 14,
+                recommended_semester = 9,
+                is_required = true,
+                category = "Thực tập & Tốt nghiệp",
+            });
+            Assert.Equal(HttpStatusCode.Created, cThesis.StatusCode);
+        }
+
+        // 3. Gắn/gỡ tiên quyết theo program_code = CNTT-K67 không ảnh hưởng CNTT-K66
+        var addEdge = await client.PostAsJsonAsync("/api/v1/curriculum/prerequisites", new
+        {
+            program_code = "CNTT-K67",
+            course_code = "607781",
+            prerequisite_code = "538801",
+        });
+        Assert.Equal(HttpStatusCode.Created, addEdge.StatusCode);
+
+        using (var curr66 = JsonDocument.Parse(await (await client.GetAsync("/api/v1/curriculum/CNTT-K66")).Content.ReadAsStringAsync()))
+        using (var curr67 = JsonDocument.Parse(await (await client.GetAsync("/api/v1/curriculum/CNTT-K67")).Content.ReadAsStringAsync()))
+        {
+            var thesis66 = curr66.RootElement.GetProperty("courses").EnumerateArray().First(c => c.GetProperty("code").GetString() == "607781");
+            var thesis67 = curr67.RootElement.GetProperty("courses").EnumerateArray().First(c => c.GetProperty("code").GetString() == "607781");
+            Assert.Equal(0, thesis66.GetProperty("prerequisite_codes").GetArrayLength());
+            Assert.Equal(1, thesis67.GetProperty("prerequisite_codes").GetArrayLength());
+            Assert.Equal("538801", thesis67.GetProperty("prerequisite_codes")[0].GetString());
+        }
+
+        // 4. Tạo sinh viên thuộc CNTT-K67, nhập điểm & lịch học mã 538801 -> gắn đúng course_id của CNTT-K67
+        var stResp = await client.PostAsJsonAsync("/api/v1/portal/admin/students", new
+        {
+            student_code = "22010777",
+            full_name = "Nguyễn Văn K67",
+            class_name = "67KHMT1",
+            cohort = "K67",
+            program_code = "CNTT-K67",
+            password = "password123",
+        });
+        Assert.Equal(HttpStatusCode.Created, stResp.StatusCode);
+
+        var grResp = await client.PostAsJsonAsync("/api/v1/portal/admin/grades", new
+        {
+            student_code = "22010777",
+            course_code = "538801",
+            semester = "2024-1",
+            process_score = 8.0,
+            final_score = 8.5,
+        });
+        Assert.Equal(HttpStatusCode.Created, grResp.StatusCode);
+
+        var schResp = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K67",
+            course_code = "538801",
+            semester = "2025-1",
+            schedule_type = "class",
+            day_of_week = "Thứ 2",
+            period_range = "Tiết 1-3",
+            room = "H1-101",
+            lecturer = "TS. Demo",
+        });
+        Assert.Equal(HttpStatusCode.Created, schResp.StatusCode);
+
+        var svToken = await LoginAsync(client, "22010777", "password123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", svToken);
+
+        using var trDoc = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/transcript")).Content.ReadAsStringAsync());
+        Assert.Equal(3, trDoc.RootElement.GetProperty("earned_credits").GetInt32());
+        Assert.Contains("538801", trDoc.RootElement.GetProperty("passed_codes").EnumerateArray().Select(x => x.GetString()));
+
+        using var scDoc = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/schedules")).Content.ReadAsStringAsync());
+        Assert.Equal(1, scDoc.RootElement.GetArrayLength());
+        Assert.Equal("538801", scDoc.RootElement[0].GetProperty("course_code").GetString());
+
+        // Gỡ tiên quyết CNTT-K67
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var rmEdge = await client.DeleteAsync("/api/v1/curriculum/prerequisites?program_code=CNTT-K67&course_code=607781&prerequisite_code=538801");
+        Assert.Equal(HttpStatusCode.NoContent, rmEdge.StatusCode);
+    }
 }

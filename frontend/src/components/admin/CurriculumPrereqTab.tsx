@@ -312,7 +312,7 @@ export default function CurriculumPrereqTab({
     e.preventDefault();
     if (!prereqTargetCode || !prereqRequiredCode) return;
     try {
-      const res = await addPrerequisite(prereqTargetCode, prereqRequiredCode);
+      const res = await addPrerequisite(prereqTargetCode, prereqRequiredCode, selectedProgramCode);
       setCourses((prev) =>
         prev.map((c) =>
           c.code === res.course_code
@@ -353,7 +353,7 @@ export default function CurriculumPrereqTab({
 
   async function handleRemovePrerequisite(courseCodeVal: string, prereqCodeVal: string) {
     try {
-      await removePrerequisite(courseCodeVal, prereqCodeVal);
+      await removePrerequisite(courseCodeVal, prereqCodeVal, selectedProgramCode);
       setCourses((prev) =>
         prev.map((c) =>
           c.code === courseCodeVal
@@ -702,7 +702,7 @@ export default function CurriculumPrereqTab({
               <input
                 type="number"
                 min={1}
-                max={12}
+                max={20}
                 value={courseCredits}
                 onChange={(e) => setCourseCredits(Number(e.target.value))}
                 className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-sm text-[#0F172A]"
@@ -830,7 +830,7 @@ export default function CurriculumPrereqTab({
                         <input
                           type="number"
                           min={1}
-                          max={12}
+                          max={20}
                           value={editCourseCredits}
                           onChange={(e) => setEditCourseCredits(Number(e.target.value))}
                           className="w-14 rounded border border-[#2563EB] px-1.5 py-1 text-center text-xs"

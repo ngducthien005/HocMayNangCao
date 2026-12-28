@@ -289,10 +289,15 @@ public sealed class CurriculumService
         return curriculum.Courses.ToDictionary(c => c.Id);
     }
 
-    public async Task<CourseDto> GetCourseByCodeAsync(string code, CancellationToken ct = default)
+    public async Task<CourseDto> GetCourseByCodeAsync(string code, int? programId = null, CancellationToken ct = default)
     {
         var normalized = code.Trim().ToUpperInvariant();
-        var course = await _db.Courses.AsNoTracking().FirstOrDefaultAsync(x => x.Code == normalized, ct);
+        var query = _db.Courses.AsNoTracking().Where(x => x.Code == normalized);
+        if (programId.HasValue)
+        {
+            query = query.Where(x => x.ProgramId == programId.Value);
+        }
+        var course = await query.FirstOrDefaultAsync(ct);
         if (course is null)
             throw new ApiException(StatusCodes.Status404NotFound, $"Không tìm thấy học phần {normalized}.");
         return await ToCourseDtoAsync(course, ct);
@@ -316,8 +321,8 @@ public sealed class CurriculumService
             throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy mã CTĐT.");
 
         var normalizedCode = payload.Code.Trim().ToUpperInvariant();
-        if (await _db.Courses.AnyAsync(x => x.Code == normalizedCode, ct))
-            throw new ApiException(StatusCodes.Status409Conflict, $"Mã học phần {normalizedCode} đã tồn tại.");
+        if (await _db.Courses.AnyAsync(x => x.ProgramId == program.Id && x.Code == normalizedCode, ct))
+            throw new ApiException(StatusCodes.Status409Conflict, $"Mã học phần {normalizedCode} đã tồn tại trong CTĐT {program.Code}.");
 
         var created = new Course
         {
@@ -374,8 +379,42 @@ public sealed class CurriculumService
         var courseCode = payload.CourseCode.Trim().ToUpperInvariant();
         var prereqCode = payload.PrerequisiteCode.Trim().ToUpperInvariant();
 
-        var course = await _db.Courses.AsNoTracking().FirstOrDefaultAsync(x => x.Code == courseCode, ct);
-        var prereq = await _db.Courses.AsNoTracking().FirstOrDefaultAsync(x => x.Code == prereqCode, ct);
+        Course? course;
+        Course? prereq;
+        if (!string.IsNullOrWhiteSpace(payload.ProgramCode))
+        {
+            var programCode = payload.ProgramCode.Trim();
+            var upperProgramCode = programCode.ToUpperInvariant();
+            var program = await _db.Programs.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Code == programCode || x.Code == upperProgramCode, ct);
+            if (program is null)
+            {
+                throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy mã CTĐT.");
+            }
+            course = await _db.Courses.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.ProgramId == program.Id && x.Code == courseCode, ct);
+            prereq = await _db.Courses.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.ProgramId == program.Id && x.Code == prereqCode, ct);
+        }
+        else
+        {
+            var courseCandidates = await _db.Courses.AsNoTracking()
+                .Where(x => x.Code == courseCode)
+                .OrderBy(x => x.Id)
+                .ToListAsync(ct);
+            var prereqCandidates = await _db.Courses.AsNoTracking()
+                .Where(x => x.Code == prereqCode)
+                .OrderBy(x => x.Id)
+                .ToListAsync(ct);
+
+            var prereqByProgram = prereqCandidates.GroupBy(x => x.ProgramId).ToDictionary(g => g.Key, g => g.First());
+            course = courseCandidates.FirstOrDefault(c => prereqByProgram.ContainsKey(c.ProgramId))
+                ?? courseCandidates.FirstOrDefault();
+            prereq = (course is not null && prereqByProgram.TryGetValue(course.ProgramId, out var matched))
+                ? matched
+                : prereqCandidates.FirstOrDefault();
+        }
+
         if (course is null || prereq is null)
         {
             throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy học phần hoặc học phần tiên quyết.");
@@ -432,19 +471,55 @@ public sealed class CurriculumService
         return new PrerequisiteResponse(course.Id, course.Code, prereq.Id, prereq.Code);
     }
 
-    public async Task RemovePrerequisiteAsync(string courseCode, string prerequisiteCode, CancellationToken ct = default)
+    public async Task RemovePrerequisiteAsync(
+        string courseCode,
+        string prerequisiteCode,
+        string? programCode = null,
+        CancellationToken ct = default)
     {
         var cCode = courseCode.Trim().ToUpperInvariant();
         var pCode = prerequisiteCode.Trim().ToUpperInvariant();
-        var course = await _db.Courses.AsNoTracking().FirstOrDefaultAsync(x => x.Code == cCode, ct);
-        var prereq = await _db.Courses.AsNoTracking().FirstOrDefaultAsync(x => x.Code == pCode, ct);
-        if (course is null || prereq is null)
+
+        CoursePrerequisite? edge;
+        if (!string.IsNullOrWhiteSpace(programCode))
         {
-            throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy học phần hoặc học phần tiên quyết.");
+            var rawProgramCode = programCode.Trim();
+            var upperProgramCode = rawProgramCode.ToUpperInvariant();
+            var program = await _db.Programs.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Code == rawProgramCode || x.Code == upperProgramCode, ct);
+            if (program is null)
+            {
+                throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy mã CTĐT.");
+            }
+            var course = await _db.Courses.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.ProgramId == program.Id && x.Code == cCode, ct);
+            var prereq = await _db.Courses.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.ProgramId == program.Id && x.Code == pCode, ct);
+            if (course is null || prereq is null)
+            {
+                throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy học phần hoặc học phần tiên quyết.");
+            }
+            edge = await _db.CoursePrerequisites
+                .FirstOrDefaultAsync(x => x.CourseId == course.Id && x.PrerequisiteCourseId == prereq.Id, ct);
+        }
+        else
+        {
+            var courseIds = await _db.Courses.AsNoTracking()
+                .Where(x => x.Code == cCode)
+                .Select(x => x.Id)
+                .ToListAsync(ct);
+            var prereqIds = await _db.Courses.AsNoTracking()
+                .Where(x => x.Code == pCode)
+                .Select(x => x.Id)
+                .ToListAsync(ct);
+            if (courseIds.Count == 0 || prereqIds.Count == 0)
+            {
+                throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy học phần hoặc học phần tiên quyết.");
+            }
+            edge = await _db.CoursePrerequisites
+                .FirstOrDefaultAsync(x => courseIds.Contains(x.CourseId) && prereqIds.Contains(x.PrerequisiteCourseId), ct);
         }
 
-        var edge = await _db.CoursePrerequisites
-            .FirstOrDefaultAsync(x => x.CourseId == course.Id && x.PrerequisiteCourseId == prereq.Id, ct);
         if (edge is null)
         {
             throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy quan hệ tiên quyết cần xóa.");

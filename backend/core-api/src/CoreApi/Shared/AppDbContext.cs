@@ -54,7 +54,7 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.Id).HasColumnName("id");
             e.Property(x => x.ProgramId).HasColumnName("program_id").IsRequired();
             e.Property(x => x.Code).HasColumnName("code").HasMaxLength(30).IsRequired();
-            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => new { x.ProgramId, x.Code }).IsUnique();
             e.Property(x => x.Name).HasColumnName("name").HasMaxLength(200).IsRequired();
             e.Property(x => x.Credits).HasColumnName("credits").IsRequired();
             e.Property(x => x.RecommendedSemester).HasColumnName("recommended_semester").IsRequired();

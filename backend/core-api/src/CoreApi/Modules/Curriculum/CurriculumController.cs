@@ -82,9 +82,10 @@ public sealed class CurriculumController : ControllerBase
     public async Task<IActionResult> RemovePrerequisite(
         [FromQuery(Name = "course_code")] string courseCode,
         [FromQuery(Name = "prerequisite_code")] string prerequisiteCode,
-        CancellationToken ct)
+        [FromQuery(Name = "program_code")] string? programCode = null,
+        CancellationToken ct = default)
     {
-        await _service.RemovePrerequisiteAsync(courseCode, prerequisiteCode, ct);
+        await _service.RemovePrerequisiteAsync(courseCode, prerequisiteCode, programCode, ct);
         return NoContent();
     }
 

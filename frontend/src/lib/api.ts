@@ -710,11 +710,13 @@ export function deleteCourse(courseId: number): Promise<void> {
 
 export function addPrerequisite(
   courseCode: string,
-  prerequisiteCode: string
+  prerequisiteCode: string,
+  programCode?: string
 ): Promise<PrerequisiteResponse> {
   return apiFetch<PrerequisiteResponse>("/curriculum/prerequisites", {
     method: "POST",
     body: JSON.stringify({
+      ...(programCode ? { program_code: programCode } : {}),
       course_code: courseCode,
       prerequisite_code: prerequisiteCode,
     }),
@@ -723,12 +725,17 @@ export function addPrerequisite(
 
 export function removePrerequisite(
   courseCode: string,
-  prerequisiteCode: string
+  prerequisiteCode: string,
+  programCode?: string
 ): Promise<void> {
-  const qs = new URLSearchParams({
+  const params: Record<string, string> = {
     course_code: courseCode,
     prerequisite_code: prerequisiteCode,
-  }).toString();
+  };
+  if (programCode) {
+    params.program_code = programCode;
+  }
+  const qs = new URLSearchParams(params).toString();
   return apiFetch<void>(`/curriculum/prerequisites?${qs}`, {
     method: "DELETE",
   });

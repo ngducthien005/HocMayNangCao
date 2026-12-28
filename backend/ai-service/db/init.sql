@@ -28,12 +28,13 @@ CREATE TABLE IF NOT EXISTS programs (
 CREATE TABLE IF NOT EXISTS courses (
     id SERIAL PRIMARY KEY,
     program_id INT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
-    code VARCHAR(30) UNIQUE NOT NULL,
+    code VARCHAR(30) NOT NULL,
     name VARCHAR(200) NOT NULL,
     credits INT NOT NULL CHECK (credits > 0),
     recommended_semester INT NOT NULL CHECK (recommended_semester >= 1),
     is_required BOOLEAN NOT NULL DEFAULT TRUE,
-    category VARCHAR(60) NOT NULL DEFAULT 'Chuyên ngành'
+    category VARCHAR(60) NOT NULL DEFAULT 'Chuyên ngành',
+    CONSTRAINT uq_courses_program_code UNIQUE (program_id, code)
 );
 
 CREATE TABLE IF NOT EXISTS course_prerequisites (
@@ -157,8 +158,11 @@ ALTER TABLE chat_messages
 -- =====================================================================
 -- 5. Dữ liệu thật khởi tạo (Idempotent Seed Data)
 -- =====================================================================
-INSERT INTO programs (code, name, total_required_credits, max_credits_per_term, min_credits_per_term)
-VALUES ('CNTT-K66', 'Công nghệ thông tin (Kỹ sư)', 150, 22, 14)
+INSERT INTO programs (code, name, total_required_credits, max_credits_per_term, min_credits_per_term) VALUES
+('CNTT-K66', 'Công nghệ thông tin - Khoa học máy tính (K66)', 180, 22, 14),
+('CNTT-K67', 'Công nghệ thông tin - Khoa học máy tính (K67)', 180, 22, 14),
+('CNTT-K68', 'Công nghệ thông tin - Khoa học máy tính (K68)', 180, 22, 14),
+('CNTT-K69', 'Công nghệ thông tin - Khoa học máy tính (K69)', 180, 22, 14)
 ON CONFLICT (code) DO NOTHING;
 
 -- Mật khẩu mẫu: "password123" (bcrypt hash)
@@ -172,95 +176,216 @@ ON CONFLICT (username) DO NOTHING;
 INSERT INTO students (user_id, student_code, full_name, class_name, cohort, program_id, email, phone, advisor_name, bank_account_masked)
 SELECT u.id, s.code, s.name, s.cls, s.cohort, p.id, s.email, s.phone, s.advisor, s.bank
 FROM (VALUES
-  ('21010001', 'Nguyễn Minh Tuấn', '66IT3', 'K66', '21010001@st.huce.edu.vn', '0912345678', 'TS. Trần Văn Hùng', 'VietinBank **** 4821'),
-  ('21010042', 'Trần Thị Lan Anh', '66IT3', 'K66', '21010042@st.huce.edu.vn', '0987654321', 'TS. Trần Văn Hùng', 'BIDV **** 1920'),
-  ('22010118', 'Lê Hoàng Nam', '67IT1', 'K67', '22010118@st.huce.edu.vn', '0934567890', 'ThS. Phạm Quang Minh', 'Techcombank **** 7741')
-) AS s(code, name, cls, cohort, email, phone, advisor, bank)
+  ('21010001', 'Nguyễn Minh Tuấn', '66IT3', 'K66', 'CNTT-K66', '21010001@st.huce.edu.vn', '0912345678', 'TS. Trần Văn Hùng', 'VietinBank **** 4821'),
+  ('21010042', 'Trần Thị Lan Anh', '66IT3', 'K66', 'CNTT-K66', '21010042@st.huce.edu.vn', '0987654321', 'TS. Trần Văn Hùng', 'BIDV **** 1920'),
+  ('22010118', 'Lê Hoàng Nam', '67IT1', 'K67', 'CNTT-K67', '22010118@st.huce.edu.vn', '0934567890', 'ThS. Phạm Quang Minh', 'Techcombank **** 7741')
+) AS s(code, name, cls, cohort, program_code, email, phone, advisor, bank)
 JOIN users u ON u.username = s.code
-JOIN programs p ON p.code = 'CNTT-K66'
+JOIN programs p ON p.code = s.program_code
 ON CONFLICT (student_code) DO NOTHING;
 
--- Các học phần theo khung CTĐT CNTT-K66
+-- 68 học phần thật (180 tín chỉ tích lũy, bỏ 7 môn GDTC/GDQP dấu *) cho cả 4 khóa CNTT-K66..K69
 INSERT INTO courses (program_id, code, name, credits, recommended_semester, is_required, category)
 SELECT p.id, c.code, c.name, c.credits, c.sem, c.req, c.cat
 FROM programs p,
 (VALUES
-  ('IT1010', 'Nhập môn Lập trình', 3, 1, TRUE, 'Cơ sở ngành'),
-  ('MA1010', 'Giải tích 1', 4, 1, TRUE, 'Đại cương'),
-  ('IT1020', 'Cấu trúc dữ liệu & Giải thuật', 3, 2, TRUE, 'Cơ sở ngành'),
-  ('MA1020', 'Đại số tuyến tính', 3, 2, TRUE, 'Đại cương'),
-  ('IT2010', 'Cơ sở dữ liệu', 3, 3, TRUE, 'Cơ sở ngành'),
-  ('IT2020', 'Lập trình hướng đối tượng', 3, 3, TRUE, 'Cơ sở ngành'),
-  ('IT3010', 'Công nghệ phần mềm', 3, 4, TRUE, 'Chuyên ngành'),
-  ('IT3020', 'Trí tuệ nhân tạo', 3, 4, TRUE, 'Chuyên ngành'),
-  ('IT3030', 'Mạng máy tính', 3, 4, TRUE, 'Chuyên ngành'),
-  ('IT4010', 'Học máy ứng dụng', 3, 5, FALSE, 'Tự chọn định hướng AI'),
-  ('IT4020', 'Phát triển ứng dụng Web nâng cao', 3, 5, FALSE, 'Tự chọn định hướng Web')
+  -- HK1 (7 môn, 14 TC)
+  ('258803', 'Thực hành vật lý kỹ thuật 1', 1, 1, TRUE, 'Đại cương'),
+  ('258811', 'Vật lý kỹ thuật 1', 3, 1, TRUE, 'Đại cương'),
+  ('398801', 'Đại số tuyến tính kỹ thuật', 3, 1, TRUE, 'Đại cương'),
+  ('448803', 'Tiếng Anh cơ bản 1', 2, 1, TRUE, 'Đại cương'),
+  ('538801', 'Nhập môn lập trình', 3, 1, TRUE, 'Cơ sở ngành'),
+  ('608800', 'Giới thiệu ngành Khoa học máy tính', 1, 1, TRUE, 'Cơ sở ngành'),
+  ('608805', 'Tham quan, thực tập', 1, 1, TRUE, 'Cơ sở ngành'),
+  -- HK2 (9 môn, 22 TC)
+  ('258804', 'Thực hành vật lý kỹ thuật 2', 1, 2, TRUE, 'Đại cương'),
+  ('258812', 'Vật lý kỹ thuật 2', 2, 2, TRUE, 'Đại cương'),
+  ('398802', 'Nhập môn giải tích kỹ thuật', 3, 2, TRUE, 'Đại cương'),
+  ('428801', 'Triết học Mác - Lênin', 3, 2, TRUE, 'Đại cương'),
+  ('448804', 'Tiếng Anh cơ bản 2', 2, 2, TRUE, 'Đại cương'),
+  ('468802', 'Lập trình C++', 3, 2, TRUE, 'Cơ sở ngành'),
+  ('518801', 'Pháp luật đại cương', 2, 2, TRUE, 'Đại cương'),
+  ('608803', 'Lập trình dành cho kỹ thuật', 3, 2, TRUE, 'Cơ sở ngành'),
+  ('608804', 'Lập trình nâng cao', 3, 2, TRUE, 'Cơ sở ngành'),
+  -- HK3 (8 môn, 21 TC)
+  ('368802', 'Kinh tế kỹ thuật', 2, 3, TRUE, 'Đại cương'),
+  ('398803', 'Giải tích ứng dụng kỹ thuật', 3, 3, TRUE, 'Đại cương'),
+  ('408804', 'Toán rời rạc', 3, 3, TRUE, 'Cơ sở ngành'),
+  ('428802', 'Kinh tế chính trị Mác - Lênin', 2, 3, TRUE, 'Đại cương'),
+  ('448805', 'Tiếng Anh TOEIC 1', 2, 3, TRUE, 'Đại cương'),
+  ('478801', 'Cấu trúc dữ liệu và thuật toán', 3, 3, TRUE, 'Cơ sở ngành'),
+  ('478802', 'Lập trình Web', 3, 3, TRUE, 'Cơ sở ngành'),
+  ('538803', 'Kiến trúc máy tính', 3, 3, TRUE, 'Cơ sở ngành'),
+  -- HK4 (10 môn, 22 TC)
+  ('408801', 'Xác suất thống kê kỹ thuật', 2, 4, TRUE, 'Đại cương'),
+  ('408809', 'Đại số hiện đại ứng dụng', 2, 4, TRUE, 'Cơ sở ngành'),
+  ('408810', 'Các mô hình tính toán', 2, 4, TRUE, 'Cơ sở ngành'),
+  ('428803', 'Chủ nghĩa xã hội khoa học', 2, 4, TRUE, 'Đại cương'),
+  ('448806', 'Tiếng Anh TOEIC 2', 2, 4, TRUE, 'Đại cương'),
+  ('468804', 'Mạng máy tính', 3, 4, TRUE, 'Cơ sở ngành'),
+  ('478803', 'Hệ cơ sở dữ liệu', 3, 4, TRUE, 'Cơ sở ngành'),
+  ('478804', 'Đồ án hệ cơ sở dữ liệu', 1, 4, TRUE, 'Đồ án môn học'),
+  ('538804', 'Nguyên lý hệ điều hành', 2, 4, TRUE, 'Cơ sở ngành'),
+  ('608806', 'Phân tích và thiết kế thuật toán', 3, 4, TRUE, 'Cơ sở ngành'),
+  -- HK5 (9 môn, 22 TC)
+  ('418801', 'Lịch sử Đảng cộng sản Việt Nam', 2, 5, TRUE, 'Đại cương'),
+  ('478805', 'Công nghệ phần mềm', 3, 5, TRUE, 'Chuyên ngành'),
+  ('478807', 'Đồ án công nghệ phần mềm', 1, 5, TRUE, 'Đồ án môn học'),
+  ('608807', 'Học máy', 3, 5, TRUE, 'Chuyên ngành AI'),
+  ('608808', 'Nguyên lý ngôn ngữ lập trình', 3, 5, TRUE, 'Chuyên ngành'),
+  ('608809', 'Xử lý ảnh', 3, 5, TRUE, 'Chuyên ngành AI'),
+  ('608810', 'Đồ án Xử lý ảnh', 1, 5, TRUE, 'Đồ án môn học'),
+  ('608813', 'Nhập môn dữ liệu lớn', 3, 5, TRUE, 'Chuyên ngành AI'),
+  ('608825', 'Nhập môn trí tuệ nhân tạo', 3, 5, TRUE, 'Chuyên ngành AI'),
+  -- HK6 (8 môn, 19 TC)
+  ('418802', 'Tư tưởng Hồ Chí Minh', 2, 6, TRUE, 'Đại cương'),
+  ('608811', 'Xử lý ngôn ngữ tự nhiên', 3, 6, TRUE, 'Chuyên ngành AI'),
+  ('608814', 'Thị giác máy tính', 3, 6, TRUE, 'Chuyên ngành AI'),
+  ('608815', 'Đồ án Thị giác máy tính', 1, 6, TRUE, 'Đồ án môn học'),
+  ('608816', 'Khai phá dữ liệu', 3, 6, TRUE, 'Chuyên ngành AI'),
+  ('608818', 'Phát triển ứng dụng đa nền tảng', 3, 6, TRUE, 'Chuyên ngành Web/App'),
+  ('608819', 'Đồ án Phát triển ứng dụng đa nền tảng', 1, 6, TRUE, 'Đồ án môn học'),
+  ('608820', 'Phát triển ứng dụng phía máy chủ', 3, 6, TRUE, 'Chuyên ngành Web/App'),
+  -- HK7 (10 môn, 22 TC)
+  ('362401', 'Khoa học quản lý, quản trị', 3, 7, TRUE, 'Đại cương'),
+  ('461751', 'An toàn bảo mật thông tin', 2, 7, TRUE, 'Chuyên ngành'),
+  ('471781', 'Cơ sở dữ liệu nâng cao', 2, 7, TRUE, 'Chuyên ngành'),
+  ('471796', 'Quản lý dự án công nghệ thông tin', 2, 7, TRUE, 'Chuyên ngành'),
+  ('471798', 'Lập trình LINUX', 2, 7, TRUE, 'Chuyên ngành'),
+  ('607702', 'Phát triển hệ thống phía máy chủ nâng cao', 3, 7, TRUE, 'Chuyên ngành Web/App'),
+  ('607703', 'Đồ án phát triển hệ thống phía máy chủ nâng cao', 1, 7, TRUE, 'Đồ án môn học'),
+  ('607704', 'Học máy nâng cao', 3, 7, TRUE, 'Chuyên ngành AI'),
+  ('607705', 'Đồ án học máy nâng cao', 1, 7, TRUE, 'Đồ án môn học'),
+  ('607708', 'Chuyên đề tổng hợp', 3, 7, TRUE, 'Chuyên ngành'),
+  -- HK8 (5 môn, 13 TC)
+  ('461785', 'An ninh mạng', 3, 8, TRUE, 'Chuyên ngành'),
+  ('467701', 'Công nghệ chuyển đổi số', 3, 8, TRUE, 'Chuyên ngành'),
+  ('471797', 'Thiết kế giao diện và tương tác người máy', 3, 8, TRUE, 'Chuyên ngành Web/App'),
+  ('607706', 'Phát triển ứng dụng đa nền tảng nâng cao', 3, 8, TRUE, 'Chuyên ngành Web/App'),
+  ('607707', 'Đồ án phát triển ứng dụng đa nền tảng nâng cao', 1, 8, TRUE, 'Đồ án môn học'),
+  -- HK9 (2 môn, 25 TC)
+  ('607780', 'Thực tập tốt nghiệp', 11, 9, TRUE, 'Thực tập & Tốt nghiệp'),
+  ('607781', 'Đồ án tốt nghiệp', 14, 9, TRUE, 'Thực tập & Tốt nghiệp')
 ) AS c(code, name, credits, sem, req, cat)
-WHERE p.code = 'CNTT-K66'
-ON CONFLICT (code) DO NOTHING;
+WHERE p.code IN ('CNTT-K66', 'CNTT-K67', 'CNTT-K68', 'CNTT-K69')
+ON CONFLICT (program_id, code) DO NOTHING;
 
--- Quan hệ môn tiên quyết
+-- Quan hệ môn tiên quyết (DAG thuần tiến theo học kỳ, ghép trong cùng program_id)
 INSERT INTO course_prerequisites (course_id, prerequisite_course_id)
 SELECT c1.id, c2.id
-FROM courses c1, courses c2
-WHERE (c1.code, c2.code) IN (
-  ('IT1020', 'IT1010'),
-  ('IT2010', 'IT1020'),
-  ('IT2020', 'IT1010'),
-  ('IT3010', 'IT2010'),
-  ('IT3010', 'IT2020'),
-  ('IT3020', 'IT1020'),
-  ('IT4010', 'IT3020'),
-  ('IT4020', 'IT2010')
-)
+FROM programs p
+JOIN (VALUES
+  -- HK2
+  ('258812', '258811'),
+  ('258804', '258803'),
+  ('448804', '448803'),
+  ('468802', '538801'),
+  ('608803', '538801'),
+  ('608804', '538801'),
+  -- HK3
+  ('398803', '398802'),
+  ('428802', '428801'),
+  ('448805', '448804'),
+  ('478801', '468802'),
+  ('478801', '608804'),
+  ('478802', '538801'),
+  -- HK4
+  ('408801', '398802'),
+  ('408809', '398801'),
+  ('408810', '408804'),
+  ('428803', '428802'),
+  ('448806', '448805'),
+  ('478803', '478801'),
+  ('538804', '538803'),
+  ('608806', '478801'),
+  -- HK5
+  ('418801', '428803'),
+  ('478805', '478803'),
+  ('608807', '408801'),
+  ('608807', '398801'),
+  ('608808', '478801'),
+  ('608809', '398801'),
+  ('608809', '478801'),
+  ('608813', '478803'),
+  ('608825', '478801'),
+  -- HK6
+  ('418802', '418801'),
+  ('608811', '608807'),
+  ('608814', '608809'),
+  ('608816', '608807'),
+  ('608816', '478803'),
+  ('608818', '478805'),
+  ('608820', '478802'),
+  ('608820', '478803'),
+  -- HK7
+  ('461751', '468804'),
+  ('471781', '478803'),
+  ('471796', '478805'),
+  ('471798', '538804'),
+  ('607702', '608820'),
+  ('607704', '608807'),
+  -- HK8
+  ('461785', '461751'),
+  ('607706', '608818'),
+  -- HK9
+  ('607780', '478805'),
+  ('607781', '607708')
+) AS e(course_code, prereq_code) ON TRUE
+JOIN courses c1 ON c1.program_id = p.id AND c1.code = e.course_code
+JOIN courses c2 ON c2.program_id = p.id AND c2.code = e.prereq_code
+WHERE p.code IN ('CNTT-K66', 'CNTT-K67', 'CNTT-K68', 'CNTT-K69')
 ON CONFLICT DO NOTHING;
 
--- Bảng điểm cho 3 sinh viên (21010001 nợ IT1020 để minh họa Rule Engine)
+-- Bảng điểm mẫu cho 3 sinh viên (21010001 nợ 478801 để minh họa Rule Engine)
 INSERT INTO enrollments_grades (student_id, course_id, semester, process_score, final_score, total_score_10, gpa_4, letter_grade, status)
 SELECT s.id, c.id, g.sem, g.proc, g.fin, g.tot, g.gpa4, g.letter, g.st
 FROM (VALUES
-  ('21010001', 'IT1010', '2024-1', 8.5, 8.0, 8.2, 3.5, 'B+', 'passed'),
-  ('21010001', 'MA1010', '2024-1', 7.5, 7.0, 7.2, 3.0, 'B', 'passed'),
-  ('21010001', 'IT1020', '2024-2', 5.0, 3.0, 3.6, 0.0, 'F', 'failed'),
-  ('21010001', 'MA1020', '2024-2', 8.0, 7.5, 7.7, 3.0, 'B', 'passed'),
-  ('21010001', 'IT2020', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
+  ('21010001', '538801', '2024-1', 8.5, 8.0, 8.2, 3.5, 'B+', 'passed'),
+  ('21010001', '398801', '2024-1', 7.5, 7.0, 7.2, 3.0, 'B', 'passed'),
+  ('21010001', '468802', '2024-2', 8.0, 7.5, 7.7, 3.0, 'B', 'passed'),
+  ('21010001', '608804', '2024-2', 8.2, 7.8, 7.9, 3.0, 'B', 'passed'),
+  ('21010001', '478801', '2024-2', 5.0, 3.0, 3.6, 0.0, 'F', 'failed'),
+  ('21010001', '478802', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
+  ('21010001', '538803', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
 
-  ('21010042', 'IT1010', '2024-1', 9.0, 8.8, 8.9, 4.0, 'A', 'passed'),
-  ('21010042', 'MA1010', '2024-1', 8.0, 8.5, 8.3, 3.5, 'B+', 'passed'),
-  ('21010042', 'IT1020', '2024-2', 8.5, 8.2, 8.3, 3.5, 'B+', 'passed'),
-  ('21010042', 'MA1020', '2024-2', 8.0, 7.8, 7.9, 3.0, 'B', 'passed'),
-  ('21010042', 'IT2010', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
-  ('21010042', 'IT2020', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
+  ('21010042', '538801', '2024-1', 9.0, 8.8, 8.9, 4.0, 'A', 'passed'),
+  ('21010042', '398801', '2024-1', 8.0, 8.5, 8.3, 3.5, 'B+', 'passed'),
+  ('21010042', '468802', '2024-2', 8.5, 8.2, 8.3, 3.5, 'B+', 'passed'),
+  ('21010042', '608804', '2024-2', 8.0, 7.8, 7.9, 3.0, 'B', 'passed'),
+  ('21010042', '478801', '2024-2', 8.5, 8.0, 8.2, 3.5, 'B+', 'passed'),
+  ('21010042', '478803', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
+  ('21010042', '468804', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
 
-  ('22010118', 'IT1010', '2024-2', 7.5, 7.5, 7.5, 3.0, 'B', 'passed'),
-  ('22010118', 'MA1010', '2024-2', 6.5, 6.0, 6.2, 2.0, 'C', 'passed'),
-  ('22010118', 'IT1020', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress')
+  ('22010118', '538801', '2024-2', 7.5, 7.5, 7.5, 3.0, 'B', 'passed'),
+  ('22010118', '398801', '2024-2', 6.5, 6.0, 6.2, 2.0, 'C', 'passed'),
+  ('22010118', '468802', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress'),
+  ('22010118', '608804', '2025-1', NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric, NULL::varchar, 'in_progress')
 ) AS g(student_code, code, sem, proc, fin, tot, gpa4, letter, st)
 JOIN students s ON s.student_code = g.student_code
-JOIN courses c ON c.code = g.code
+JOIN courses c ON c.code = g.code AND c.program_id = s.program_id
 ON CONFLICT DO NOTHING;
 
 -- Thời khóa biểu & Lịch thi học kỳ 2025-1
 INSERT INTO schedules (program_id, course_id, semester, schedule_type, day_of_week, period_range, room, lecturer, exam_date)
 SELECT p.id, c.id, s.semester, s.stype, s.dow, s.per, s.room, s.lec, s.edate
-FROM programs p
-JOIN (VALUES
-  ('IT2020', '2025-1', 'class', 'Thứ 2', 'Tiết 1-3 (06:45-09:15)', 'H1-302', 'ThS. Phạm Quang Minh', NULL::date),
-  ('IT2010', '2025-1', 'class', 'Thứ 4', 'Tiết 4-6 (09:25-11:55)', 'H1-405', 'TS. Nguyễn Thu Hà', NULL::date),
-  ('IT3030', '2025-1', 'class', 'Thứ 5', 'Tiết 7-9 (12:30-15:00)', 'H2-102', 'ThS. Đỗ Văn Long', NULL::date),
-  ('IT2020', '2025-1', 'exam', 'Thứ 6', 'Ca 1 (07:30-09:00)', 'H2-204', 'Phòng Khảo thí', DATE '2026-01-16'),
-  ('IT2010', '2025-1', 'exam', 'Thứ 3', 'Ca 2 (09:30-11:00)', 'H2-301', 'Phòng Khảo thí', DATE '2026-01-20')
-) AS s(code, semester, stype, dow, per, room, lec, edate) ON TRUE
-JOIN courses c ON c.code = s.code
-WHERE p.code = 'CNTT-K66'
-  AND NOT EXISTS (
-    SELECT 1 FROM schedules ex
-    WHERE ex.program_id = p.id
-      AND ex.course_id = c.id
-      AND ex.semester = s.semester
-      AND ex.schedule_type = s.stype
-  );
+FROM (VALUES
+  ('CNTT-K66', '478802', '2025-1', 'class', 'Thứ 2', 'Tiết 1-3 (06:45-09:15)', 'H1-302', 'ThS. Phạm Quang Minh', NULL::date),
+  ('CNTT-K66', '538803', '2025-1', 'class', 'Thứ 4', 'Tiết 4-6 (09:25-11:55)', 'H1-405', 'TS. Nguyễn Thu Hà', NULL::date),
+  ('CNTT-K66', '478803', '2025-1', 'class', 'Thứ 5', 'Tiết 7-9 (12:30-15:00)', 'H2-102', 'ThS. Đỗ Văn Long', NULL::date),
+  ('CNTT-K66', '468804', '2025-1', 'exam', 'Thứ 6', 'Ca 1 (07:30-09:00)', 'H2-204', 'Phòng Khảo thí', DATE '2026-01-16'),
+  ('CNTT-K66', '478803', '2025-1', 'exam', 'Thứ 3', 'Ca 2 (09:30-11:00)', 'H2-301', 'Phòng Khảo thí', DATE '2026-01-20'),
+  ('CNTT-K67', '468802', '2025-1', 'class', 'Thứ 3', 'Tiết 1-3 (06:45-09:15)', 'H1-204', 'ThS. Phạm Quang Minh', NULL::date),
+  ('CNTT-K67', '608804', '2025-1', 'class', 'Thứ 6', 'Tiết 4-6 (09:25-11:55)', 'H1-306', 'TS. Trần Văn Hùng', NULL::date)
+) AS s(program_code, code, semester, stype, dow, per, room, lec, edate)
+JOIN programs p ON p.code = s.program_code
+JOIN courses c ON c.program_id = p.id AND c.code = s.code
+WHERE NOT EXISTS (
+  SELECT 1 FROM schedules ex
+  WHERE ex.program_id = p.id
+    AND ex.course_id = c.id
+    AND ex.semester = s.semester
+    AND ex.schedule_type = s.stype
+);
 
 -- Thông báo Phòng Đào tạo
 INSERT INTO announcements (title, category, content, is_pinned, published_at)

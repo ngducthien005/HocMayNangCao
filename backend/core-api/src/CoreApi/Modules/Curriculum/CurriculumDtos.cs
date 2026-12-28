@@ -77,7 +77,7 @@ public sealed class CreateCourseRequest
     [Required, MinLength(2), MaxLength(200)]
     public string Name { get; set; } = string.Empty;
 
-    [Range(1, 12)]
+    [Range(1, 20)]
     public int Credits { get; set; }
 
     [Range(1, 12)]
@@ -93,7 +93,7 @@ public sealed class UpdateCourseRequest
     [MinLength(2), MaxLength(200)]
     public string? Name { get; set; }
 
-    [Range(1, 12)]
+    [Range(1, 20)]
     public int? Credits { get; set; }
 
     [Range(1, 12)]
@@ -107,6 +107,8 @@ public sealed class UpdateCourseRequest
 
 public sealed class PrerequisiteRequest
 {
+    public string? ProgramCode { get; set; }
+
     [Required, MinLength(2), MaxLength(30)]
     public string CourseCode { get; set; } = string.Empty;
 
