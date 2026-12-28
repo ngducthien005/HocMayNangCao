@@ -36,7 +36,7 @@
 | On Destructive | `#FFFFFF` | `--color-on-destructive` |
 | Ring | `#1E3A5F` | `--color-ring` |
 
-**Color Notes:** Institutional navy + research accent + serif headings
+**Color Notes:** Institutional navy + research accent + clean sans-serif typography
 
 ### Typography
 

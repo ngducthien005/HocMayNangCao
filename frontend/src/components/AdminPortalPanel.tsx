@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -69,7 +69,7 @@ export default function AdminPortalPanel({
         setPrograms([]);
       }
     } catch {
-      // Giá»¯ nguyÃªn danh sÃ¡ch demo hiá»‡n táº¡i khi chÆ°a káº¿t ná»‘i Ä‘Æ°á»£c Backend
+      // Giữ nguyên danh sách demo hiện tại khi chưa kết nối được Backend
     }
   }, []);
 
@@ -117,10 +117,10 @@ export default function AdminPortalPanel({
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
         {[
-          { id: "students", label: "Sinh viÃªn & ThÃ´ng bÃ¡o", icon: Users },
-          { id: "curriculum", label: "CTÄT & TiÃªn quyáº¿t", icon: BookOpen },
-          { id: "grades", label: "Nháº­p & Sá»­a Ä‘iá»ƒm", icon: FileSpreadsheet },
-          { id: "operations", label: "TKB, Lá»‹ch thi & Há»c phÃ­", icon: CalendarDays },
+          { id: "students", label: "Sinh viên & Thông báo", icon: Users },
+          { id: "curriculum", label: "CTĐT & Tiên quyết", icon: BookOpen },
+          { id: "grades", label: "Nhập & Sửa điểm", icon: FileSpreadsheet },
+          { id: "operations", label: "TKB, Lịch thi & Học phí", icon: CalendarDays },
         ].map((item) => {
           const Icon = item.icon;
           const active = subTab === item.id;
