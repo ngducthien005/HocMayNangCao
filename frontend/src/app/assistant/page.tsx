@@ -45,11 +45,11 @@ const TOPIC_CARDS = [
       "Kiểm tra giúp em lịch học, lịch thi sắp tới (ngày thi, phòng thi) và số tiền học phí em còn nợ kèm hạn nộp là bao nhiêu?",
   },
   {
-    category: "Quy chế & Chuẩn đầu ra HUCE",
+    category: "Quy chế & Chuẩn đầu ra",
     icon: BookOpen,
     title: "Chuẩn TOEIC Đồ án TN, GDTC & Quy chế 1486/2023",
     prompt:
-      "Cho em hỏi điều kiện TOEIC để nhận Thực tập/Đồ án tốt nghiệp, điều kiện cấp chứng chỉ Giáo dục thể chất và quy định trang phục Văn hóa học đường HUCE?",
+      "Cho em hỏi điều kiện TOEIC để nhận Thực tập/Đồ án tốt nghiệp, điều kiện cấp chứng chỉ Giáo dục thể chất và quy định trang phục Văn hóa học đường?",
   },
 ];
 
@@ -140,7 +140,7 @@ export default function AssistantPage() {
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
-              Không gian Trợ lý AI Học vụ HUCE
+              Không gian Trợ lý AI Học vụ
             </h1>
             <p className="text-xs text-[#475569] sm:text-sm">
               Hỏi đáp quy chế đa lượt có trích dẫn điều khoản từ kho tri thức{" "}

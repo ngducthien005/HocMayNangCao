@@ -4,7 +4,7 @@ import { AiChatProvider } from "@/components/AiChatContext";
 import PortalShell from "@/components/PortalShell";
 
 export const metadata: Metadata = {
-  title: "Cổng Thông tin Sinh viên HUCE & Trợ lý AI",
+  title: "Cổng Thông tin Sinh viên & Trợ lý AI",
   description:
     "Hệ thống quản lý sinh viên tích hợp Trợ lý AI RAG & Gợi ý lộ trình học tập",
 };

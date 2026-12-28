@@ -252,7 +252,7 @@ export default function DashboardPage() {
       {/* 6 Quick-Action Tiles */}
       <section aria-label="Chức năng sinh viên nhanh">
         <h2 className="mb-3 text-base font-semibold text-[#0F172A]">
-          Tiện ích Cổng Sinh viên HUCE
+          Tiện ích Cổng Sinh viên
         </h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {QUICK_ACTIONS.map((item) => {

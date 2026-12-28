@@ -424,7 +424,7 @@ export default function ChatMessageView({
             <span className="h-2 w-2 animate-ping rounded-full bg-[#2563EB]" />
             <span>
               {message.usedTools && message.usedTools.length > 0
-                ? "Đang đối chiếu hồ sơ học tập cá nhân với quy chế HUCE..."
+                ? "Đang đối chiếu hồ sơ học tập cá nhân với quy chế..."
                 : "Đang đối chiếu tài liệu quy chế và tổng hợp phản hồi..."}
             </span>
           </div>

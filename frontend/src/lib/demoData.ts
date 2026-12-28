@@ -634,7 +634,7 @@ export function answerDemoRag(question: string): {
   if (q.includes("học bổng") || q.includes("3.2") || q.includes("gpa")) {
     return {
       answer:
-        "Để đủ điều kiện xét học bổng khuyến khích học tập tại HUCE, sinh viên cần:\n• Hoàn thành tối thiểu 15 tín chỉ trong học kỳ chính.\n• Không có học phần nào bị điểm F trong kỳ xét.\n• GPA học kỳ đạt từ 3.20 trở lên (loại Khá) hoặc từ 3.60 trở lên (loại Giỏi), kết hợp điểm rèn luyện từ 80 điểm (Tốt) trở lên.",
+        "Để đủ điều kiện xét học bổng khuyến khích học tập, sinh viên cần:\n• Hoàn thành tối thiểu 15 tín chỉ trong học kỳ chính.\n• Không có học phần nào bị điểm F trong kỳ xét.\n• GPA học kỳ đạt từ 3.20 trở lên (loại Khá) hoặc từ 3.60 trở lên (loại Giỏi), kết hợp điểm rèn luyện từ 80 điểm (Tốt) trở lên.",
       citations: [
         {
           document_title:
@@ -718,7 +718,7 @@ export function answerDemoRag(question: string): {
 
   return {
     answer:
-      "Tôi đã tiếp nhận câu hỏi của bạn trên Cổng Sinh viên HUCE. Hệ thống RAG hiện đang sẵn sàng giải đáp về Quy chế tín chỉ (Điều 10, Điều 14), điều kiện học bổng, môn tiên quyết (IT1020 -> IT2010/IT3020), lịch thi và học phí. Bạn có thể hỏi cụ thể tên học phần hoặc quy định cần tra cứu.",
+      "Tôi đã tiếp nhận câu hỏi của bạn trên Cổng Sinh viên. Hệ thống RAG hiện đang sẵn sàng giải đáp về Quy chế tín chỉ (Điều 10, Điều 14), điều kiện học bổng, môn tiên quyết (IT1020 -> IT2010/IT3020), lịch thi và học phí. Bạn có thể hỏi cụ thể tên học phần hoặc quy định cần tra cứu.",
     citations: [
       {
         document_title:
@@ -727,7 +727,7 @@ export function answerDemoRag(question: string): {
         section_ref: "Tổng quan Quy chế đào tạo",
         page_number: 1,
         excerpt:
-          "Hệ thống đào tạo theo tín chỉ áp dụng cho sinh viên chính quy Trường Đại học Xây dựng Hà Nội.",
+          "Hệ thống đào tạo theo tín chỉ áp dụng cho sinh viên chính quy Trường Đại học Xây dựng.",
         score: 0.81,
       },
     ],

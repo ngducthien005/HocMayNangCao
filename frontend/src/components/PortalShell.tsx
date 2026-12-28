@@ -371,7 +371,7 @@ function SidebarContent({
           </div>
           <div>
             <p className="text-sm font-bold leading-tight text-white">
-              {isAdmin ? "Cổng Quản trị HUCE" : "Cổng Sinh viên HUCE"}
+              {isAdmin ? "Cổng Quản trị" : "Cổng Sinh viên"}
             </p>
             {isAdmin && (
               <p className="text-xs text-slate-300">

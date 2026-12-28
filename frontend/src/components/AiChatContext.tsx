@@ -78,7 +78,7 @@ function createWelcomeMessage(): UiChatMessage {
     id: 1,
     role: "assistant",
     content:
-      "Xin chào! Tôi là **Trợ lý AI Học vụ Cá nhân hóa HUCE**.\n• **Dữ liệu cá nhân:** Kiểm tra bảng điểm, CPA, môn nợ, lịch học/lịch thi, công nợ học phí và gợi ý lộ trình môn học kỳ tới của riêng bạn.\n• **Đối chiếu quy chế chính thức:** Tự động so sánh kết quả của bạn với QĐ 1486/2023 (ĐH & Bậc 7), QĐ 33/2016, chuẩn TOEIC (TB 551/2025), GDTC và Văn hóa học đường.",
+      "Xin chào! Tôi là **Trợ lý AI Học vụ Cá nhân hóa**.\n• **Dữ liệu cá nhân:** Kiểm tra bảng điểm, CPA, môn nợ, lịch học/lịch thi, công nợ học phí và gợi ý lộ trình môn học kỳ tới của riêng bạn.\n• **Đối chiếu quy chế chính thức:** Tự động so sánh kết quả của bạn với QĐ 1486/2023 (ĐH & Bậc 7), QĐ 33/2016, chuẩn TOEIC (TB 551/2025), GDTC và Văn hóa học đường.",
     citations: [
       {
         document_title:

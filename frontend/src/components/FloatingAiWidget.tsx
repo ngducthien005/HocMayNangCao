@@ -171,7 +171,7 @@ function FloatingAiWidgetInner() {
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
       {isOpen && (
         <section
-          aria-label="Cửa sổ Trợ lý AI Học vụ HUCE"
+          aria-label="Cửa sổ Trợ lý AI Học vụ"
           className={`mb-3 flex max-h-[84vh] flex-col overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-2xl transition-all duration-200 ${
             isExpanded
               ? "h-[78vh] w-[calc(100vw-2rem)] sm:w-[660px]"
@@ -187,7 +187,7 @@ function FloatingAiWidgetInner() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <h2 className="truncate text-sm font-bold leading-tight">
-                    Trợ lý AI Học vụ HUCE
+                    Trợ lý AI Học vụ
                   </h2>
                   {sessionId && (
                     <span className="font-mono-code rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-200">

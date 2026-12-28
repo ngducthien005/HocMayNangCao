@@ -74,7 +74,7 @@ export default function LoginPage() {
             </div>
             <div>
               <p className="text-lg font-bold leading-tight">
-                Trường Đại học Xây dựng Hà Nội (HUCE)
+                Trường Đại học Xây dựng
               </p>
               <p className="text-xs text-slate-300">
                 Cổng Thông tin Sinh viên &amp; Trợ lý AI Học vụ
