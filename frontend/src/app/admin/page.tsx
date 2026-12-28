@@ -66,14 +66,14 @@ function AdminPageContent() {
   );
   const [isDemo, setIsDemo] = useState(true);
 
-  // FR5 Knowledge state
+  // Knowledge state
   const [docs, setDocs] = useState<DocumentDTO[]>(DEMO_KNOWLEDGE_DOCS);
   const [docTitle, setDocTitle] = useState("");
   const [docType, setDocType] = useState("Quy chế đào tạo");
   const [docFile, setDocFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  // FR6 Feedback state
+  // Feedback state
   const [feedbackList, setFeedbackList] = useState<ChatMessageDTO[]>(
     DEMO_LOW_QUALITY_FEEDBACK
   );
@@ -82,7 +82,7 @@ function AdminPageContent() {
     "all" | "pending" | "resolved"
   >("all");
 
-  // FR9 Portal admin state
+  // Portal admin state
   const [students, setStudents] =
     useState<AdminStudentDTO[]>(DEMO_ADMIN_STUDENTS);
   const [authRole, setAuthRole] = useState<string | null>(null);
@@ -205,7 +205,7 @@ function AdminPageContent() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F172A]">
-            Quản trị Đào tạo &amp; Tri thức AI (FR5, FR6, FR9)
+            Quản trị Đào tạo &amp; Tri thức AI
           </h1>
           <p className="text-sm text-[#475569]">
             Nạp tài liệu quy chế cho RAG, giám sát chất lượng trả lời AI và
@@ -256,13 +256,13 @@ function AdminPageContent() {
       {/* Admin Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-[#CBD5E1] pb-3">
         {[
-          { id: "knowledge", label: "Kho tài liệu RAG (FR5)", icon: Database },
+          { id: "knowledge", label: "Kho tài liệu RAG", icon: Database },
           {
             id: "feedback",
             label: `Phản hồi AI kém (${mergedFeedback.length})`,
             icon: ThumbsDown,
           },
-          { id: "portal", label: "Sinh viên & Đào tạo (FR9)", icon: Users },
+          { id: "portal", label: "Sinh viên & Đào tạo", icon: Users },
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -284,7 +284,7 @@ function AdminPageContent() {
         })}
       </div>
 
-      {/* TAB 1: FR5 KNOWLEDGE */}
+      {/* TAB 1: KNOWLEDGE */}
       {tab === "knowledge" && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form
@@ -430,14 +430,14 @@ function AdminPageContent() {
         </div>
       )}
 
-      {/* TAB 2: FR6 LOW-QUALITY FEEDBACK */}
+      {/* TAB 2: LOW-QUALITY FEEDBACK */}
       {tab === "feedback" && (
         <section className="rounded-xl border border-[#CBD5E1] bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-[#A16207]" aria-hidden="true" />
               <h2 className="text-base font-bold text-[#0F172A]">
-                Câu trả lời AI bị đánh dấu chưa chính xác (FR6)
+                Câu trả lời AI bị đánh dấu chưa chính xác
               </h2>
             </div>
 
@@ -584,7 +584,7 @@ function AdminPageContent() {
         </section>
       )}
 
-      {/* TAB 3: FR9 STUDENTS, CURRICULUM, GRADES, SCHEDULES & TUITIONS */}
+      {/* TAB 3: STUDENTS, CURRICULUM, GRADES, SCHEDULES & TUITIONS */}
       {tab === "portal" && (
         <AdminPortalPanel
           students={students}

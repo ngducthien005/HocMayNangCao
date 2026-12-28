@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -20,7 +20,7 @@ import CurriculumPrereqTab from "@/components/admin/CurriculumPrereqTab";
 import GradesManagementTab from "@/components/admin/GradesManagementTab";
 import SchedulesTuitionsTab from "@/components/admin/SchedulesTuitionsTab";
 
-type Fr9SubTab = "students" | "curriculum" | "grades" | "operations";
+type AdminSubTab = "students" | "curriculum" | "grades" | "operations";
 
 function buildDemoPrograms(): ProgramSummaryDTO[] {
   return [
@@ -48,7 +48,7 @@ export default function AdminPortalPanel({
   isDemo: boolean;
   onNotify: (msg: string, isError?: boolean) => void;
 }) {
-  const [subTab, setSubTab] = useState<Fr9SubTab>("students");
+  const [subTab, setSubTab] = useState<AdminSubTab>("students");
   const [programs, setPrograms] = useState<ProgramSummaryDTO[]>(() =>
     buildDemoPrograms()
   );
@@ -69,7 +69,7 @@ export default function AdminPortalPanel({
         setPrograms([]);
       }
     } catch {
-      // Giữ nguyên danh sách demo hiện tại khi chưa kết nối được Backend
+      // Giá»¯ nguyÃªn danh sÃ¡ch demo hiá»‡n táº¡i khi chÆ°a káº¿t ná»‘i Ä‘Æ°á»£c Backend
     }
   }, []);
 
@@ -117,10 +117,10 @@ export default function AdminPortalPanel({
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
         {[
-          { id: "students", label: "Sinh viên & Thông báo", icon: Users },
-          { id: "curriculum", label: "CTĐT & Tiên quyết", icon: BookOpen },
-          { id: "grades", label: "Nhập & Sửa điểm", icon: FileSpreadsheet },
-          { id: "operations", label: "TKB, Lịch thi & Học phí", icon: CalendarDays },
+          { id: "students", label: "Sinh viÃªn & ThÃ´ng bÃ¡o", icon: Users },
+          { id: "curriculum", label: "CTÄT & TiÃªn quyáº¿t", icon: BookOpen },
+          { id: "grades", label: "Nháº­p & Sá»­a Ä‘iá»ƒm", icon: FileSpreadsheet },
+          { id: "operations", label: "TKB, Lá»‹ch thi & Há»c phÃ­", icon: CalendarDays },
         ].map((item) => {
           const Icon = item.icon;
           const active = subTab === item.id;
@@ -128,7 +128,7 @@ export default function AdminPortalPanel({
             <button
               key={item.id}
               type="button"
-              onClick={() => setSubTab(item.id as Fr9SubTab)}
+              onClick={() => setSubTab(item.id as AdminSubTab)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
                 active
                   ? "bg-[#1E3A5F] text-white"

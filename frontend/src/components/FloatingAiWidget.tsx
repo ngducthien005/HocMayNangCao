@@ -223,7 +223,7 @@ function FloatingAiWidgetInner() {
               <button
                 type="button"
                 onClick={() => void clearConversation()}
-                title="Xóa phiên hội thoại hiện tại (FR4)"
+                title="Xóa phiên hội thoại hiện tại"
                 aria-label="Xóa phiên hội thoại hiện tại"
                 className="rounded-lg p-1.5 text-slate-200 transition-colors duration-150 hover:bg-white/15 hover:text-white"
               >

@@ -29,8 +29,10 @@ import {
 import {
   AUTH_CHANGED_EVENT,
   clearAuthSession,
+  fetchMe,
   getAuthUser,
   getToken,
+  setAuthSession,
 } from "@/lib/api";
 import { useAiChat } from "@/components/AiChatContext";
 import FloatingAiWidget from "@/components/FloatingAiWidget";
@@ -147,6 +149,30 @@ export default function PortalShell({
       window.removeEventListener("storage", syncAuth);
     };
   }, [isLoginPage, normalizedPath, router]);
+
+  // Xác thực phiên với Backend (GET /auth/me) khi có token.
+  // 401 -> apiFetch tự clearAuthSession (redirect về /login qua syncAuth).
+  // Lỗi mạng tạm thời -> bỏ qua, không đăng xuất.
+  const sessionUsername = authUser?.username ?? null;
+  useEffect(() => {
+    if (isLoginPage || !sessionUsername) return;
+    let cancelled = false;
+    fetchMe()
+      .then((me) => {
+        if (cancelled) return;
+        const token = getToken();
+        const current = getAuthUser();
+        if (token && current && me.role && me.role !== current.role) {
+          setAuthSession(token, me.username || current.username, me.role);
+        }
+      })
+      .catch(() => {
+        // Bỏ qua lỗi tạm thời; 401 đã được apiFetch xử lý.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoginPage, sessionUsername]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -451,7 +477,7 @@ function SidebarContent({
                 }`}
               >
                 <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Lộ trình học tập (FR2-3)</span>
+                <span>Lộ trình học tập</span>
               </Link>
               <button
                 type="button"
@@ -491,7 +517,7 @@ function SidebarContent({
                   }`}
                 >
                   <Settings2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Quản trị (FR5, FR6, FR9)</span>
+                  <span>Quản trị</span>
                 </Link>
               </nav>
             )}
@@ -540,19 +566,19 @@ function SidebarContent({
 
 const ADMIN_NAV = [
   {
-    label: "Kho tài liệu RAG (FR5)",
+    label: "Kho tài liệu RAG",
     href: "/admin?tab=knowledge",
     tab: "knowledge",
     icon: Database,
   },
   {
-    label: "Phản hồi AI kém (FR6)",
+    label: "Phản hồi AI kém",
     href: "/admin?tab=feedback",
     tab: "feedback",
     icon: ThumbsDown,
   },
   {
-    label: "Sinh viên & Đào tạo (FR9)",
+    label: "Sinh viên & Đào tạo",
     href: "/admin?tab=portal",
     tab: "portal",
     icon: Users,

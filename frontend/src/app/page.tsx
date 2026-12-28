@@ -47,7 +47,7 @@ const QUICK_ACTIONS = [
     icon: CreditCard,
   },
   {
-    title: "Lộ trình AI (FR2-3)",
+    title: "Lộ trình AI",
     subtitle: "Rule Engine & What-If",
     href: "/roadmap",
     icon: Compass,

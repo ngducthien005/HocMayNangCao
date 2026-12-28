@@ -198,7 +198,7 @@ export default function ProfilePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F172A]">
-            {isAdmin ? "Tài khoản Quản trị viên" : "Hồ sơ sinh viên (FR7)"}
+            {isAdmin ? "Tài khoản Quản trị viên" : "Hồ sơ sinh viên"}
           </h1>
           <p className="text-sm text-[#475569]">
             {isAdmin
