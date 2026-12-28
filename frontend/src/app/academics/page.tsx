@@ -31,6 +31,7 @@ import {
   DEMO_TUITIONS,
 } from "@/lib/demoData";
 import { useAiChat } from "@/components/AiChatContext";
+import WeeklyScheduleGrid from "@/components/WeeklyScheduleGrid";
 
 type AcademicTab = "grades" | "curriculum" | "schedules" | "tuition";
 
@@ -82,10 +83,6 @@ function AcademicsContent() {
 
   const [currQuery, setCurrQuery] = useState("");
   const [currStatus, setCurrStatus] = useState<string>("all");
-
-  const [scheduleFilter, setScheduleFilter] = useState<"all" | "class" | "exam">(
-    "all"
-  );
 
   useEffect(() => {
     let active = true;
@@ -161,11 +158,6 @@ function AcademicsContent() {
         return matchStatus && matchText;
       });
   }, [curriculum.courses, passedSet, failedSet, inProgressSet, currQuery, currStatus]);
-
-  const filteredSchedules = useMemo(() => {
-    if (scheduleFilter === "all") return schedules;
-    return schedules.filter((s) => s.schedule_type === scheduleFilter);
-  }, [schedules, scheduleFilter]);
 
   const tuitionTotals = useMemo(() => {
     const due = tuitions.reduce((sum, t) => sum + t.amount_due, 0);
@@ -487,81 +479,7 @@ function AcademicsContent() {
 
       {/* TAB 3: SCHEDULES */}
       {activeTab === "schedules" && (
-        <div className="rounded-xl border border-[#CBD5E1] bg-white p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-[#0F172A]">
-                Thời khóa biểu &amp; Lịch thi học kỳ 2025-1
-              </h2>
-              <p className="text-xs text-[#475569]">
-                Theo dõi lịch học tuần và phòng thi chính thức từ Phòng Khảo thí
-              </p>
-            </div>
-            <div className="flex gap-1.5">
-              {[
-                { id: "all", label: "Tất cả" },
-                { id: "class", label: "Lịch học" },
-                { id: "exam", label: "Lịch thi" },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() =>
-                    setScheduleFilter(item.id as "all" | "class" | "exam")
-                  }
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
-                    scheduleFilter === item.id
-                      ? "bg-[#1E3A5F] text-white"
-                      : "border border-[#CBD5E1] bg-[#F8FAFC] text-[#475569] hover:bg-[#E9EEF5]"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {filteredSchedules.map((s) => (
-              <div
-                key={s.id}
-                className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-code rounded bg-[#E9EEF5] px-2 py-0.5 text-xs font-semibold text-[#1E3A5F]">
-                    {s.course_code}
-                  </span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                      s.schedule_type === "exam"
-                        ? "bg-amber-50 text-[#A16207]"
-                        : "bg-emerald-50 text-[#15803D]"
-                    }`}
-                  >
-                    {s.schedule_type === "exam" ? "Lịch thi" : "Lịch học"}
-                  </span>
-                </div>
-                <h3 className="mt-2 text-base font-semibold text-[#0F172A]">
-                  {s.course_name}
-                </h3>
-                <div className="mt-2 space-y-1 text-xs text-[#475569]">
-                  <p>
-                    <strong className="text-[#0F172A]">Thời gian:</strong>{" "}
-                    {s.day_of_week} · {s.period_range}
-                    {s.exam_date ? ` · Ngày thi: ${s.exam_date}` : ""}
-                  </p>
-                  <p>
-                    <strong className="text-[#0F172A]">Phòng:</strong> {s.room}
-                  </p>
-                  <p>
-                    <strong className="text-[#0F172A]">Giảng viên / Đơn vị:</strong>{" "}
-                    {s.lecturer}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <WeeklyScheduleGrid schedules={schedules} />
       )}
 
       {/* TAB 4: TUITION */}

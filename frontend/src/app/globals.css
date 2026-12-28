@@ -59,3 +59,29 @@ input[type="radio"] {
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  * {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  aside,
+  header,
+  nav,
+  [role="tablist"] {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .schedule-print-area {
+    border: none !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+}

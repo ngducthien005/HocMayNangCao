@@ -138,3 +138,57 @@ test("rebuildDemoTranscript deduplicates retakes by highest Gpa4 and clears null
   assert.deepEqual(rebuilt.failed_codes, []);
   assert.deepEqual(rebuilt.passed_codes, ["IT1010", "IT1020"]);
 });
+
+test("scheduleUtils builds exact 15-period times, parses legacy/new formats, and computes weekly dates", () => {
+  const utils = loadTsModule("lib/scheduleUtils.ts");
+
+  assert.equal(utils.PERIOD_TIMES.length, 15);
+  assert.equal(utils.buildPeriodRange(1, 3), "Tiết 1 - 3 (06:30 - 09:10)");
+  assert.equal(utils.buildPeriodRange(4, 6), "Tiết 4 - 6 (09:20 - 12:00)");
+  assert.equal(utils.buildPeriodRange(7, 9), "Tiết 7 - 9 (12:30 - 15:10)");
+  assert.equal(utils.buildPeriodRange(10, 12), "Tiết 10 - 12 (15:20 - 18:00)");
+  assert.equal(utils.buildPeriodRange(13, 15), "Tiết 13 - 15 (18:15 - 20:55)");
+  assert.equal(utils.buildPeriodRange(5, 5), "Tiết 5 (10:15 - 11:05)");
+
+  const parsedNew = utils.parsePeriodInfo("Tiết 4 - 6 (09:20 - 12:00)");
+  assert.equal(parsedNew.session, "morning");
+  assert.equal(parsedNew.periodLabel, "4 - 6");
+  assert.equal(parsedNew.timeLabel, "09:20 - 12:00");
+  assert.equal(parsedNew.startPeriod, 4);
+
+  const parsedLegacy = utils.parsePeriodInfo("Tiết 1-3 (06:45-09:15)");
+  assert.equal(parsedLegacy.session, "morning");
+  assert.equal(parsedLegacy.periodLabel, "1 - 3");
+  assert.equal(parsedLegacy.timeLabel, "06:45 - 09:15");
+
+  const parsedAfternoon = utils.parsePeriodInfo("Tiết 7-9 (12:30-15:00)");
+  assert.equal(parsedAfternoon.session, "afternoon");
+  assert.equal(parsedAfternoon.startPeriod, 7);
+
+  const parsedEvening = utils.parsePeriodInfo("Tiết 13 - 15 (18:15 - 20:55)");
+  assert.equal(parsedEvening.session, "evening");
+  assert.equal(parsedEvening.startPeriod, 13);
+
+  const parsedExam = utils.parsePeriodInfo("Ca 2 (09:30-11:00)");
+  assert.equal(parsedExam.session, "morning");
+  assert.equal(parsedExam.periodLabel, "Ca 2");
+  assert.equal(parsedExam.timeLabel, "09:30 - 11:00");
+
+  assert.equal(utils.normalizeDayIndex("Thứ 2"), 0);
+  assert.equal(utils.normalizeDayIndex("Thứ 6"), 4);
+  assert.equal(utils.normalizeDayIndex("Chủ nhật"), 6);
+  assert.equal(utils.normalizeDayIndex("CN"), 6);
+
+  // 2027-01-11 is Monday
+  assert.equal(utils.dateToDayLabel("2027-01-11"), "Thứ 2");
+  assert.equal(utils.dateToDayLabel("2027-01-16"), "Thứ 7");
+  assert.equal(utils.dateToDayLabel("2027-01-17"), "Chủ nhật");
+
+  const monday = utils.getWeekStartMonday(new Date(2027, 0, 14)); // Thu 14/01/2027
+  const week = utils.getWeekDates(monday);
+  assert.equal(week.length, 7);
+  assert.equal(week[0].dayLabel, "Thứ 2");
+  assert.equal(week[0].dateStr, "11/01/2027");
+  assert.equal(week[6].dayLabel, "Chủ nhật");
+  assert.equal(week[6].dateStr, "17/01/2027");
+});

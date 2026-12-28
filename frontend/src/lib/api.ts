@@ -598,8 +598,11 @@ export function deleteAdminGrade(gradeId: number): Promise<void> {
   });
 }
 
-export function fetchAdminSchedules(): Promise<ScheduleItemDTO[]> {
-  return apiFetch<ScheduleItemDTO[]>("/portal/admin/schedules");
+export function fetchAdminSchedules(programCode?: string): Promise<ScheduleItemDTO[]> {
+  const qs = programCode
+    ? `?program_code=${encodeURIComponent(programCode)}`
+    : "";
+  return apiFetch<ScheduleItemDTO[]>(`/portal/admin/schedules${qs}`);
 }
 
 export function createAdminSchedule(
