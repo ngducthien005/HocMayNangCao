@@ -309,7 +309,7 @@ export default function PortalShell({
 
           <div className="flex items-center gap-2.5">
             <span className="hidden rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#1E3A5F] md:inline-flex">
-              HK2 2025-2026
+              HK2 2026-2027
             </span>
 
             {!isAdmin && normalizedPath !== "/admin" && (

@@ -139,13 +139,6 @@ export default function AssistantPage() {
             <h1 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
               Không gian Trợ lý AI Học vụ
             </h1>
-            <p className="text-xs text-[#475569] sm:text-sm">
-              Hỏi đáp quy chế đa lượt có trích dẫn điều khoản từ kho tri thức{" "}
-              <span className="font-mono-code font-semibold text-[#1E3A5F]">
-                pgvector
-              </span>{" "}
-              · Tự động ẩn danh PII
-            </p>
           </div>
         </div>
 
