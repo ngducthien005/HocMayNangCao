@@ -707,5 +707,190 @@ class TestGeminiMultiturnAndRateLimit(unittest.TestCase):
         asyncio.run(_exercise())
 
 
+class TestRollbackAndCleanup(unittest.TestCase):
+    def test_knowledge_upload_rolls_back_before_cleanup_and_preserves_original_error(self) -> None:
+        if not HAS_DEPS:
+            self.skipTest("Thiếu dependency Python FastAPI/SQLAlchemy")
+        import asyncio
+        from datetime import datetime, timezone
+        from io import BytesIO
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from fastapi import UploadFile
+        from app.modules.knowledge.service import KnowledgeService
+
+        events: list[str] = []
+
+        class _FakeDb:
+            def rollback(self) -> None:
+                events.append("rollback")
+
+        class _FakeRepo:
+            def create_document(self, db, **kwargs):
+                events.append("create_document")
+                return SimpleNamespace(
+                    id=42,
+                    title=kwargs["title"],
+                    source_filename=kwargs["source_filename"],
+                    doc_type=kwargs["doc_type"],
+                    status="processing",
+                    chunk_count=0,
+                    created_at=datetime.now(timezone.utc),
+                )
+
+            def save_chunks(self, db, doc, chunks):
+                events.append("save_chunks")
+                raise RuntimeError("db fail")
+
+            def delete_document(self, db, document_id: int):
+                events.append(f"delete_document:{document_id}")
+                raise RuntimeError("cleanup fail")
+
+        class _FakeAiClient:
+            async def embed_batch(self, texts, *, is_query: bool = False):
+                return [[0.0] * 768 for _ in texts]
+
+        svc = KnowledgeService(repo=_FakeRepo())  # type: ignore[arg-type]
+        upload = UploadFile(
+            filename="quyche.txt",
+            file=BytesIO("Điều 1. Nội dung quy chế kiểm thử rollback.".encode("utf-8")),
+        )
+
+        async def _run() -> None:
+            with patch("app.modules.knowledge.service.get_ai_client", return_value=_FakeAiClient()):
+                with self.assertRaisesRegex(RuntimeError, "db fail"):
+                    await svc.ingest_upload(
+                        _FakeDb(),  # type: ignore[arg-type]
+                        file=upload,
+                        title="Quy chế test",
+                        doc_type="regulation",
+                        uploaded_by=1,
+                    )
+
+        asyncio.run(_run())
+        self.assertEqual(
+            events,
+            ["create_document", "save_chunks", "rollback", "delete_document:42"],
+        )
+
+    def test_rag_ask_failure_rolls_back_and_deletes_empty_new_session(self) -> None:
+        if not HAS_DEPS:
+            self.skipTest("Thiếu dependency Python FastAPI/SQLAlchemy")
+        import asyncio
+        from unittest.mock import patch
+        from app.modules.rag_chat.schemas import AskRequest
+        from app.modules.rag_chat.service import PreparedRagTurn, RagChatService
+
+        events: list[str] = []
+
+        class _FakeDb:
+            def rollback(self) -> None:
+                events.append("rollback")
+
+        class _FakeRepo:
+            def delete_message(self, db, message_id: int) -> None:
+                events.append(f"delete_message:{message_id}")
+
+            def delete_session_if_empty(self, db, session_id: int) -> None:
+                events.append(f"delete_session_if_empty:{session_id}")
+
+        class _FailingAiClient:
+            async def generate_with_tools(self, *args, **kwargs):
+                raise RuntimeError("llm fail")
+
+        turn = PreparedRagTurn(
+            session_id=10,
+            user_message_id=99,
+            safe_question="Xin chào",
+            citations=[],
+            user_prompt="prompt",
+            history=[],
+            auth_header="Bearer tok",
+            created_new_session=True,
+        )
+        svc = RagChatService(repo=_FakeRepo())  # type: ignore[arg-type]
+
+        async def _fake_prepare(*args, **kwargs):
+            return turn
+
+        async def _run() -> None:
+            with (
+                patch.object(svc, "prepare_turn", side_effect=_fake_prepare),
+                patch("app.modules.rag_chat.service.get_ai_client", return_value=_FailingAiClient()),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "llm fail"):
+                    await svc.ask(
+                        _FakeDb(),  # type: ignore[arg-type]
+                        user_id=2,
+                        payload=AskRequest(question="Xin chào"),
+                        auth_header="Bearer tok",
+                    )
+
+        asyncio.run(_run())
+        self.assertEqual(
+            events,
+            ["rollback", "delete_message:99", "delete_session_if_empty:10"],
+        )
+
+    def test_rag_stream_error_preserves_session_and_partial_messages(self) -> None:
+        if not HAS_DEPS:
+            self.skipTest("Thiếu dependency Python FastAPI/SQLAlchemy")
+        import asyncio
+        import json
+        from unittest.mock import patch
+        from fastapi import HTTPException
+        from app.modules.rag_chat.service import PreparedRagTurn, RagChatService
+
+        async def _run_case(emit_token_first: bool) -> tuple[list[str], list[dict]]:
+            events: list[str] = []
+
+            class _FakeDb:
+                def rollback(self) -> None:
+                    events.append("rollback")
+
+            class _FakeRepo:
+                def delete_message(self, db, message_id: int) -> None:
+                    events.append(f"delete_message:{message_id}")
+
+                def delete_session_if_empty(self, db, session_id: int) -> None:
+                    events.append(f"delete_session_if_empty:{session_id}")
+
+            class _FailingStreamAiClient:
+                async def stream_generate_with_tools(self, *args, **kwargs):
+                    if emit_token_first:
+                        yield ("token", "Xin chào")
+                    raise HTTPException(status_code=503, detail="Gemini lỗi tạm thời")
+
+            turn = PreparedRagTurn(
+                session_id=12,
+                user_message_id=101,
+                safe_question="Học bổng?",
+                citations=[],
+                user_prompt="prompt",
+                history=[],
+                auth_header="Bearer tok",
+                created_new_session=True,
+            )
+            svc = RagChatService(repo=_FakeRepo())  # type: ignore[arg-type]
+            payloads: list[dict] = []
+            with patch(
+                "app.modules.rag_chat.service.get_ai_client",
+                return_value=_FailingStreamAiClient(),
+            ):
+                async for chunk in svc.stream_prepared_turn(_FakeDb(), turn):  # type: ignore[arg-type]
+                    for line in chunk.splitlines():
+                        if line.startswith("data: "):
+                            payloads.append(json.loads(line[len("data: "):]))
+            return events, payloads
+
+        events_before, payloads_before = asyncio.run(_run_case(emit_token_first=False))
+        self.assertEqual(events_before, ["rollback", "delete_message:101"])
+        self.assertTrue(any(p.get("type") == "error" and p.get("status_code") == 503 for p in payloads_before))
+
+        events_after, payloads_after = asyncio.run(_run_case(emit_token_first=True))
+        self.assertEqual(events_after, ["rollback"])
+        self.assertTrue(any(p.get("type") == "error" and p.get("status_code") == 503 for p in payloads_after))
+
+
 if __name__ == "__main__":
     unittest.main()

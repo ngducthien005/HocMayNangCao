@@ -2,6 +2,7 @@ from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 import json
+import logging
 import time
 
 from fastapi import HTTPException
@@ -29,6 +30,8 @@ from app.shared.config import get_settings
 from app.shared.core_api_client import CoreApiClient
 from app.shared.pii import PIIContext, redact_pii
 
+logger = logging.getLogger("student_portal_ai.rag_chat")
+
 SYSTEM_PROMPT = """Bạn là Trợ lý AI Học vụ cá nhân hóa chính thức của Trường Đại học Xây dựng Hà Nội (HUCE), hỗ trợ sinh viên tra cứu quy chế VÀ kiểm tra dữ liệu học tập cá nhân (bảng điểm, CPA, lịch học, lịch thi, công nợ học phí, lộ trình môn học kỳ tới).
 QUY TẮC BẮT BUỘC:
 1. KHI SINH VIÊN HỎI VỀ BẢN THÂN (điểm số, CPA, môn nợ điểm F, lịch học, lịch thi, học phí còn nợ, kỳ tới nên học môn gì, hoặc hỏi xem bản thân có đủ điều kiện học bổng / thực tập / đồ án / tốt nghiệp không): BẮT BUỘC gọi công cụ tương ứng (`get_my_academic_transcript`, `get_my_schedules`, `get_my_tuitions`, `recommend_my_roadmap`) để lấy số liệu thực tế của sinh viên đang đăng nhập rồi đối chiếu với quy chế.
@@ -55,6 +58,7 @@ class PreparedRagTurn:
     user_prompt: str
     history: list[ConversationTurn]
     auth_header: str
+    created_new_session: bool = False
 
 
 class SlidingWindowRateLimiter:
@@ -156,6 +160,22 @@ class RagChatService:
                 self._pii_cache[user_id] = None
             return None
 
+    def _cleanup_failed_turn(
+        self, db: Session, turn: PreparedRagTurn, *, delete_empty_session: bool
+    ) -> None:
+        try:
+            db.rollback()
+            self.repo.delete_message(db, turn.user_message_id)
+            if delete_empty_session and turn.created_new_session:
+                self.repo.delete_session_if_empty(db, turn.session_id)
+        except Exception:
+            logger.warning(
+                "Không thể dọn tin nhắn/phiên hội thoại %s/%s sau khi xử lý lỗi.",
+                turn.session_id,
+                turn.user_message_id,
+                exc_info=True,
+            )
+
     def get_status(self) -> AiProviderStatusDTO:
         return AiProviderStatusDTO(**get_ai_provider_status())
 
@@ -193,7 +213,8 @@ class RagChatService:
         search_query = build_contextual_search_query(safe_question, prior_turns)
         chunks = await self.knowledge_service.search_chunks(db, search_query, top_k=6)
 
-        if session is None:
+        created_new_session = session is None
+        if created_new_session:
             session = self.repo.create_session(db, user_id, title=raw_question[:80])
         user_msg = self.repo.add_message(db, session.id, role="user", content=raw_question)
         citations = [
@@ -233,6 +254,7 @@ class RagChatService:
             user_prompt=user_prompt,
             history=prior_turns,
             auth_header=auth_header,
+            created_new_session=created_new_session,
         )
 
     async def ask(
@@ -269,7 +291,7 @@ class RagChatService:
                     history=turn.history,
                 )
             except Exception:
-                self.repo.delete_message(db, turn.user_message_id)
+                self._cleanup_failed_turn(db, turn, delete_empty_session=True)
                 raise
 
         final_citations = _filter_citations_after_tools(mutable_citations, used_tools)
@@ -362,7 +384,17 @@ class RagChatService:
                             + "\n\n"
                         )
             except HTTPException as exc:
-                self.repo.delete_message(db, turn.user_message_id)
+                if not collected:
+                    self._cleanup_failed_turn(db, turn, delete_empty_session=False)
+                else:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        logger.warning(
+                            "Không thể rollback DB sau lỗi stream giữa chừng (session %s).",
+                            turn.session_id,
+                            exc_info=True,
+                        )
                 yield (
                     "data: "
                     + json.dumps(
@@ -377,7 +409,17 @@ class RagChatService:
                 )
                 return
             except Exception:
-                self.repo.delete_message(db, turn.user_message_id)
+                if not collected:
+                    self._cleanup_failed_turn(db, turn, delete_empty_session=False)
+                else:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        logger.warning(
+                            "Không thể rollback DB sau lỗi stream giữa chừng (session %s).",
+                            turn.session_id,
+                            exc_info=True,
+                        )
                 raise
             full_answer = "".join(collected).strip()
 

@@ -30,6 +30,7 @@ services:
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
       AI_SERVICE_URL: http://ai-service:8001
       CORS_ORIGINS: http://localhost:3000
+      ENABLE_SWAGGER: ${ENABLE_SWAGGER:-true}
     ports:
       - "8000:8000"
     depends_on:

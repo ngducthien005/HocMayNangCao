@@ -1,5 +1,6 @@
 import asyncio
 from io import BytesIO
+import logging
 import re
 from fastapi import HTTPException, UploadFile
 from sqlalchemy import select
@@ -10,6 +11,7 @@ from app.modules.knowledge.repository import KnowledgeRepository
 from app.modules.knowledge.schemas import DocumentDTO, RetrievedChunkDTO
 from app.shared.ai_client import get_ai_client
 
+logger = logging.getLogger("student_portal_ai.knowledge")
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
 
 
@@ -207,10 +209,19 @@ class KnowledgeService:
             for chunk_idx, (page_num, sec_ref, piece) in enumerate(structured_chunks)
         ]
 
+        doc_id = doc.id
         try:
             self.repo.save_chunks(db, doc, chunk_models)
         except Exception:
-            self.repo.delete_document(db, doc.id)
+            db.rollback()
+            try:
+                self.repo.delete_document(db, doc_id)
+            except Exception:
+                logger.warning(
+                    "Không thể dọn bản ghi tài liệu %s sau khi save_chunks lỗi.",
+                    doc_id,
+                    exc_info=True,
+                )
             raise
         return DocumentDTO(
             id=doc.id,
