@@ -83,16 +83,6 @@ export default function WeeklyScheduleGrid({
     return schedules.filter((s) => s.semester === effectiveSemesterFilter);
   }, [schedules, effectiveSemesterFilter]);
 
-  const datedQuickJumps = useMemo(() => {
-    return semesterScoped
-      .filter(
-        (s) =>
-          Boolean(s.exam_date) &&
-          (filterType === "all" || s.schedule_type === filterType)
-      )
-      .sort((a, b) => (a.exam_date || "").localeCompare(b.exam_date || ""));
-  }, [semesterScoped, filterType]);
-
   const gridCells = useMemo(() => {
     const map = new Map<string, PlacedScheduleItem[]>();
     const filtered = semesterScoped.filter(
@@ -151,10 +141,6 @@ export default function WeeklyScheduleGrid({
       return getWeekStartMonday(next);
     });
   }
-
-  const outOfWeekDated = datedQuickJumps.filter(
-    (s) => s.exam_date && (s.exam_date < weekStartIso || s.exam_date > weekEndIso)
-  );
 
   const visibleCount = useMemo(() => {
     let total = 0;
@@ -291,25 +277,6 @@ export default function WeeklyScheduleGrid({
           )}
         </div>
       </div>
-
-      {/* Dated schedule quick-jump bar */}
-      {outOfWeekDated.length > 0 && (
-        <div className="print:hidden mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-[#713F12]">
-          <span className="font-semibold">Lịch theo ngày ở tuần khác:</span>
-          {outOfWeekDated.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                if (item.exam_date) jumpToDateIso(item.exam_date);
-              }}
-              className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 font-medium text-[#854D0E] transition-colors hover:bg-amber-100"
-            >
-              {formatDisplayDate(item.exam_date || "")} · {item.course_code}
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* Weekly Timetable Grid */}
       <div className="overflow-x-auto rounded-lg border border-[#CBD5E1]">
