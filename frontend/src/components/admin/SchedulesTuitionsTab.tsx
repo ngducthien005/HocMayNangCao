@@ -28,6 +28,7 @@ import {
   buildScheduleUpdatePayload,
   computeTuitionStatus,
   dateToDayLabel,
+  formatDisplayDate,
   validateTuitionEdit,
 } from "@/lib/scheduleUtils";
 import WeeklyScheduleGrid from "@/components/WeeklyScheduleGrid";
@@ -242,7 +243,7 @@ export default function SchedulesTuitionsTab({
         period_range: finalPeriod,
         room: finalRoom,
         lecturer: finalLecturer,
-        exam_date: schType === "exam" ? schExamDate || null : null,
+        exam_date: schExamDate || null,
       });
       setSchedules((prev) => [created, ...prev]);
       onNotify(
@@ -262,7 +263,7 @@ export default function SchedulesTuitionsTab({
             period_range: finalPeriod,
             room: finalRoom,
             lecturer: finalLecturer,
-            exam_date: schType === "exam" ? schExamDate : null,
+            exam_date: schExamDate || null,
           },
           ...prev,
         ]);
@@ -535,7 +536,7 @@ export default function SchedulesTuitionsTab({
                 onChange={(e) => {
                   const nextType = e.target.value as "class" | "exam";
                   setSchType(nextType);
-                  if (nextType === "exam" && schExamDate) {
+                  if (schExamDate) {
                     setSchDay(dateToDayLabel(schExamDate));
                   }
                 }}
@@ -670,11 +671,7 @@ export default function SchedulesTuitionsTab({
             </div>
           </div>
 
-          <div
-            className={`grid grid-cols-1 gap-3 ${
-              schType === "exam" ? "sm:grid-cols-2" : ""
-            }`}
-          >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold text-[#475569]">
                 Khung giờ tiết học
@@ -751,24 +748,24 @@ export default function SchedulesTuitionsTab({
               )}
             </div>
 
-            {schType === "exam" && (
-              <div>
-                <label className="block text-xs font-semibold text-[#475569]">
-                  Ngày thi (tự đồng bộ Thứ)
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={schExamDate}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSchExamDate(val);
-                    if (val) setSchDay(dateToDayLabel(val));
-                  }}
-                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#0F172A]"
-                />
-              </div>
-            )}
+            <div>
+              <label className="block text-xs font-semibold text-[#475569]">
+                {schType === "exam"
+                  ? "Ngày thi (tự đồng bộ Thứ)"
+                  : "Ngày học (tự đồng bộ Thứ, tùy chọn)"}
+              </label>
+              <input
+                type="date"
+                required={schType === "exam"}
+                value={schExamDate}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSchExamDate(val);
+                  if (val) setSchDay(dateToDayLabel(val));
+                }}
+                className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#0F172A]"
+              />
+            </div>
           </div>
 
           <button
@@ -965,25 +962,25 @@ export default function SchedulesTuitionsTab({
                             ))}
                           </datalist>
                         </label>
-                        {editSch.scheduleType === "exam" && (
-                          <label className="block text-xs font-semibold text-[#475569]">
-                            Ngày thi (tự đồng bộ Thứ)
-                            <input
-                              type="date"
-                              required
-                              value={editSch.examDate}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setEditSch((p) => ({
-                                  ...p,
-                                  examDate: val,
-                                  dayOfWeek: val ? dateToDayLabel(val) : p.dayOfWeek,
-                                }));
-                              }}
-                              className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1.5 text-xs font-normal text-[#0F172A]"
-                            />
-                          </label>
-                        )}
+                        <label className="block text-xs font-semibold text-[#475569]">
+                          {editSch.scheduleType === "exam"
+                            ? "Ngày thi (tự đồng bộ Thứ)"
+                            : "Ngày học (tự đồng bộ Thứ, tùy chọn)"}
+                          <input
+                            type="date"
+                            required={editSch.scheduleType === "exam"}
+                            value={editSch.examDate}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setEditSch((p) => ({
+                                ...p,
+                                examDate: val,
+                                dayOfWeek: val ? dateToDayLabel(val) : p.dayOfWeek,
+                              }));
+                            }}
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1.5 text-xs font-normal text-[#0F172A]"
+                          />
+                        </label>
                       </div>
                       <div className="flex justify-end gap-2">
                         <button
@@ -1019,7 +1016,9 @@ export default function SchedulesTuitionsTab({
                         {s.schedule_type === "exam" ? "Lịch thi" : "Lịch học"} ·{" "}
                         {s.day_of_week} · {s.period_range} · Phòng {s.room} · GV:{" "}
                         {s.lecturer}
-                        {s.exam_date ? ` · Ngày thi: ${s.exam_date}` : ""}
+                        {s.exam_date
+                          ? ` · ${s.schedule_type === "exam" ? "Ngày thi" : "Ngày học"}: ${formatDisplayDate(s.exam_date)}`
+                          : ""}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">

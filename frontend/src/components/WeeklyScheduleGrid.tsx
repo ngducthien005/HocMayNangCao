@@ -83,11 +83,15 @@ export default function WeeklyScheduleGrid({
     return schedules.filter((s) => s.semester === effectiveSemesterFilter);
   }, [schedules, effectiveSemesterFilter]);
 
-  const examQuickJumps = useMemo(() => {
+  const datedQuickJumps = useMemo(() => {
     return semesterScoped
-      .filter((s) => s.schedule_type === "exam" && s.exam_date)
+      .filter(
+        (s) =>
+          Boolean(s.exam_date) &&
+          (filterType === "all" || s.schedule_type === filterType)
+      )
       .sort((a, b) => (a.exam_date || "").localeCompare(b.exam_date || ""));
-  }, [semesterScoped]);
+  }, [semesterScoped, filterType]);
 
   const gridCells = useMemo(() => {
     const map = new Map<string, PlacedScheduleItem[]>();
@@ -99,7 +103,7 @@ export default function WeeklyScheduleGrid({
       const parsed = parsePeriodInfo(s.period_range);
       let dayIndex: number;
 
-      if (s.schedule_type === "exam" && s.exam_date) {
+      if (s.exam_date) {
         if (s.exam_date < weekStartIso || s.exam_date > weekEndIso) {
           continue;
         }
@@ -148,7 +152,7 @@ export default function WeeklyScheduleGrid({
     });
   }
 
-  const outOfWeekExams = examQuickJumps.filter(
+  const outOfWeekDated = datedQuickJumps.filter(
     (s) => s.exam_date && (s.exam_date < weekStartIso || s.exam_date > weekEndIso)
   );
 
@@ -288,20 +292,20 @@ export default function WeeklyScheduleGrid({
         </div>
       </div>
 
-      {/* Exam quick-jump bar */}
-      {filterType !== "class" && outOfWeekExams.length > 0 && (
+      {/* Dated schedule quick-jump bar */}
+      {outOfWeekDated.length > 0 && (
         <div className="print:hidden mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-[#713F12]">
-          <span className="font-semibold">Lịch thi ở tuần khác:</span>
-          {outOfWeekExams.map((ex) => (
+          <span className="font-semibold">Lịch theo ngày ở tuần khác:</span>
+          {outOfWeekDated.map((item) => (
             <button
-              key={ex.id}
+              key={item.id}
               type="button"
               onClick={() => {
-                if (ex.exam_date) jumpToDateIso(ex.exam_date);
+                if (item.exam_date) jumpToDateIso(item.exam_date);
               }}
               className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 font-medium text-[#854D0E] transition-colors hover:bg-amber-100"
             >
-              {formatDisplayDate(ex.exam_date || "")} · {ex.course_code}
+              {formatDisplayDate(item.exam_date || "")} · {item.course_code}
             </button>
           ))}
         </div>
@@ -401,9 +405,18 @@ export default function WeeklyScheduleGrid({
                                     {s.lecturer}
                                   </span>
                                 </p>
-                                {s.schedule_type === "exam" && s.exam_date && (
-                                  <p className="tabular-nums mt-0.5 font-semibold text-[#854D0E]">
-                                    Ngày thi: {formatDisplayDate(s.exam_date)}
+                                {s.exam_date && (
+                                  <p
+                                    className={`tabular-nums mt-0.5 font-semibold ${
+                                      s.schedule_type === "exam"
+                                        ? "text-[#854D0E]"
+                                        : "text-[#1E3A5F]"
+                                    }`}
+                                  >
+                                    {s.schedule_type === "exam"
+                                      ? "Ngày thi"
+                                      : "Ngày học"}
+                                    : {formatDisplayDate(s.exam_date)}
                                   </p>
                                 )}
                               </div>

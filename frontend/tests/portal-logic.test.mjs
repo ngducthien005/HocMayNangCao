@@ -224,7 +224,7 @@ test("validateTuitionEdit rejects negative/empty amounts and normalises payload;
   assert.equal(utils.computeTuitionStatus(100, 0), "unpaid");
 });
 
-test("buildScheduleUpdatePayload validates required fields and clears exam_date for class schedules", () => {
+test("buildScheduleUpdatePayload validates required fields and supports optional date for class schedules", () => {
   const utils = loadTsModule("lib/scheduleUtils.ts");
   const base = {
     semester: " 2025-2 ",
@@ -241,7 +241,11 @@ test("buildScheduleUpdatePayload validates required fields and clears exam_date 
   assert.equal(cls.payload.semester, "2025-2");
   assert.equal(cls.payload.room, "110.H1");
   assert.equal(cls.payload.lecturer, "TS. Nguyễn Văn A");
-  assert.equal(cls.payload.exam_date, null);
+  assert.equal(cls.payload.exam_date, "2027-01-11");
+
+  const clsNoDate = utils.buildScheduleUpdatePayload({ ...base, examDate: "" });
+  assert.equal(clsNoDate.ok, true);
+  assert.equal(clsNoDate.payload.exam_date, null);
 
   const exam = utils.buildScheduleUpdatePayload({ ...base, scheduleType: "exam" });
   assert.equal(exam.ok, true);

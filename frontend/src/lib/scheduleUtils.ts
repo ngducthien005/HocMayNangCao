@@ -402,7 +402,7 @@ export function buildScheduleUpdatePayload(
     return { ok: false, error: "Vui lòng chọn hoặc nhập tên giảng viên." };
   }
   if (!periodRange) return { ok: false, error: "Vui lòng chọn khung giờ tiết học." };
-  if (input.scheduleType === "exam" && !input.examDate) {
+  if (input.scheduleType === "exam" && !input.examDate.trim()) {
     return { ok: false, error: "Lịch thi bắt buộc phải chọn ngày thi." };
   }
   return {
@@ -414,7 +414,7 @@ export function buildScheduleUpdatePayload(
       period_range: periodRange,
       room,
       lecturer,
-      exam_date: input.scheduleType === "exam" ? input.examDate : null,
+      exam_date: input.examDate.trim() || null,
     },
   };
 }
