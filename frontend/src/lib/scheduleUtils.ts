@@ -313,3 +313,108 @@ export function classifyScheduleStyle(item: {
   }
   return "theory";
 }
+
+export type TuitionStatus = "paid" | "partial" | "unpaid";
+
+/** Tính trạng thái học phí theo số tiền phải nộp / đã nộp. */
+export function computeTuitionStatus(
+  amountDue: number,
+  amountPaid: number
+): TuitionStatus {
+  if (amountPaid >= amountDue) return "paid";
+  if (amountPaid <= 0) return "unpaid";
+  return "partial";
+}
+
+export interface TuitionEditInput {
+  amountDue: string;
+  amountPaid: string;
+  dueDate: string;
+}
+
+export type TuitionEditResult =
+  | {
+      ok: true;
+      payload: {
+        amount_due: number;
+        amount_paid: number;
+        due_date: string | null;
+      };
+    }
+  | { ok: false; error: string };
+
+/** Kiểm tra dữ liệu sửa học phí ở client trước khi gọi PATCH. */
+export function validateTuitionEdit(input: TuitionEditInput): TuitionEditResult {
+  const due = Number(input.amountDue);
+  const paid = Number(input.amountPaid);
+  if (input.amountDue.trim() === "" || !Number.isFinite(due) || due < 0) {
+    return { ok: false, error: "Số tiền phải nộp phải là số không âm." };
+  }
+  if (input.amountPaid.trim() === "" || !Number.isFinite(paid) || paid < 0) {
+    return { ok: false, error: "Số tiền đã nộp phải là số không âm." };
+  }
+  return {
+    ok: true,
+    payload: {
+      amount_due: due,
+      amount_paid: paid,
+      due_date: input.dueDate ? input.dueDate : null,
+    },
+  };
+}
+
+export interface ScheduleEditInput {
+  semester: string;
+  scheduleType: "class" | "exam";
+  dayOfWeek: string;
+  periodRange: string;
+  room: string;
+  lecturer: string;
+  examDate: string;
+}
+
+export type ScheduleEditResult =
+  | {
+      ok: true;
+      payload: {
+        semester: string;
+        schedule_type: "class" | "exam";
+        day_of_week: string;
+        period_range: string;
+        room: string;
+        lecturer: string;
+        exam_date: string | null;
+      };
+    }
+  | { ok: false; error: string };
+
+/** Kiểm tra và dựng payload PATCH sửa TKB / lịch thi. */
+export function buildScheduleUpdatePayload(
+  input: ScheduleEditInput
+): ScheduleEditResult {
+  const semester = input.semester.trim();
+  const room = input.room.trim();
+  const lecturer = input.lecturer.trim();
+  const periodRange = input.periodRange.trim();
+  if (!semester) return { ok: false, error: "Vui lòng chọn hoặc nhập tên kỳ học." };
+  if (!room) return { ok: false, error: "Vui lòng chọn hoặc nhập phòng học." };
+  if (!lecturer) {
+    return { ok: false, error: "Vui lòng chọn hoặc nhập tên giảng viên." };
+  }
+  if (!periodRange) return { ok: false, error: "Vui lòng chọn khung giờ tiết học." };
+  if (input.scheduleType === "exam" && !input.examDate) {
+    return { ok: false, error: "Lịch thi bắt buộc phải chọn ngày thi." };
+  }
+  return {
+    ok: true,
+    payload: {
+      semester,
+      schedule_type: input.scheduleType,
+      day_of_week: input.dayOfWeek,
+      period_range: periodRange,
+      room,
+      lecturer,
+      exam_date: input.scheduleType === "exam" ? input.examDate : null,
+    },
+  };
+}

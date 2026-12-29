@@ -470,6 +470,16 @@ export async function login(
   });
 }
 
+export interface CurrentUserDTO {
+  user_id: number;
+  username: string;
+  role: string;
+}
+
+export function fetchMe(): Promise<CurrentUserDTO> {
+  return apiFetch<CurrentUserDTO>("/auth/me");
+}
+
 export function changePassword(
   oldPassword: string,
   newPassword: string
