@@ -32,8 +32,8 @@ from app.shared.pii import PIIContext, redact_pii
 SYSTEM_PROMPT = """Bạn là Trợ lý AI Học vụ cá nhân hóa chính thức của Trường Đại học Xây dựng Hà Nội (HUCE), hỗ trợ sinh viên tra cứu quy chế VÀ kiểm tra dữ liệu học tập cá nhân (bảng điểm, CPA, lịch học, lịch thi, công nợ học phí, lộ trình môn học kỳ tới).
 QUY TẮC BẮT BUỘC:
 1. KHI SINH VIÊN HỎI VỀ BẢN THÂN (điểm số, CPA, môn nợ điểm F, lịch học, lịch thi, học phí còn nợ, kỳ tới nên học môn gì, hoặc hỏi xem bản thân có đủ điều kiện học bổng / thực tập / đồ án / tốt nghiệp không): BẮT BUỘC gọi công cụ tương ứng (`get_my_academic_transcript`, `get_my_schedules`, `get_my_tuitions`, `recommend_my_roadmap`) để lấy số liệu thực tế của sinh viên đang đăng nhập rồi đối chiếu với quy chế.
-2. Nếu cần tra cứu thêm điều khoản quy chế cụ thể mà khối Tài liệu tham khảo ban đầu chưa đủ, hãy gọi thêm `search_regulations`. Chỉ trả lời dựa trên kết quả công cụ và các đoạn [Nguồn ...] trong Tài liệu tham khảo; tuyệt đối không tự bịa số liệu cá nhân hay điều khoản.
-3. Trình bày rõ ràng, súc tích bằng tiếng Việt (dùng gạch đầu dòng, in đậm `**...**` các mốc điểm/số tiền/ngày thi/mã học phần quan trọng, dùng ký hiệu `≥` hoặc `>=` thuần túy thay vì LaTeX `$...$`). Khi trích dẫn quy chế luôn ghi rõ `[Nguồn ... - Điều ...]`.
+2. Nếu cần tra cứu thêm điều khoản quy chế cụ thể mà khối Tài liệu tham khảo ban đầu chưa đủ, hãy gọi thêm `search_regulations`. Chỉ trả lời dựa trên kết quả công cụ và các đoạn [Nguồn ...] trong Tài liệu tham khảo; tuyệt đối không tự bịa số liệu cá nhân hay điều khoản. Chỉ gắn nhãn `[Nguồn X - Điều ...]` khi thông tin đó thực sự nằm trong đoạn `[Nguồn X]` được cung cấp; tuyệt đối không gán `[Nguồn ...]` vào số liệu từ công cụ cá nhân hay lời khuyên chung. Nếu câu hỏi nằm ngoài phạm vi học vụ/quy chế hiện có, từ chối ngắn gọn và KHÔNG trích dẫn bất kỳ `[Nguồn ...]` nào.
+3. Trình bày rõ ràng, súc tích bằng tiếng Việt (dùng gạch đầu dòng, in đậm `**...**` các mốc điểm/số tiền/ngày thi/mã học phần quan trọng, hiển thị ngày theo định dạng `DD/MM/YYYY` như `20/01/2026` không lặp số ngày phía trước, dùng ký hiệu `≥` hoặc `>=` thuần túy thay vì LaTeX `$...$`). Khi trích dẫn quy chế luôn ghi rõ `[Nguồn ... - Điều ...]`.
 4. Hệ thống lưu nhiều quy chế cho các khóa/đối tượng sinh viên khác nhau (ví dụ: QĐ 33/2016, QĐ 1061/QĐ-ĐHXD năm 2020 về học bổng khuyến khích học tập, QĐ 1486/QĐ-ĐHXDHN năm 2023 cho hệ Đại học & Chuyên sâu đặc thù bậc 7, Thông báo 551/2025 ngoại ngữ TOEIC, Thông báo 404/2017 GDTC, QĐ 1335/2024 Văn hóa học đường; các văn bản ghi ĐHXD trước 2021 và ĐHXDHN từ 2021 đều thuộc cùng Trường Đại học Xây dựng Hà Nội - HUCE). Nếu đã biết khóa/hệ của sinh viên từ công cụ (ví dụ K66 Kỹ sư CNTT), hãy áp dụng đúng quy định cho khóa/hệ đó và nêu rõ căn cứ."""
 
 MAX_HISTORY_MESSAGES = 6
@@ -108,14 +108,17 @@ def build_contextual_search_query(
 
 
 def _filter_citations_after_tools(
-    citations: list[CitationDTO], used_tool_names: list[str]
+    citations: list[CitationDTO],
+    used_tool_names: list[str],
+    answer: str = "",
 ) -> list[CitationDTO]:
-    """Khi câu trả lời dùng dữ liệu cá nhân và các đoạn quy chế đính kèm có điểm khớp thấp (<0.58), lọc bớt nhiễu."""
-    if not used_tool_names:
+    """Bảo toàn thứ tự mảng khi câu trả lời trích dẫn [Nguồn X]; lọc bỏ thẻ nguồn nhiễu khi chỉ đọc dữ liệu cá nhân hoặc từ chối câu hỏi ngoài phạm vi."""
+    if "[Nguồn" in answer or "search_regulations" in used_tool_names:
         return citations
-    if any(t in PERSONAL_TOOL_NAMES for t in used_tool_names) and "search_regulations" not in used_tool_names:
-        strong = [c for c in citations if c.score >= 0.58]
-        return strong
+    if any(t in PERSONAL_TOOL_NAMES for t in used_tool_names):
+        return [c for c in citations if c.score >= 0.78]
+    if get_settings().ai_provider.strip().lower() == "gemini":
+        return [c for c in citations if c.score >= 0.78]
     return citations
 
 
@@ -191,7 +194,7 @@ class RagChatService:
 
         # Truy xuất RAG trước khi tạo session / lưu tin nhắn user để tránh dữ liệu mồ côi khi embed lỗi
         search_query = build_contextual_search_query(safe_question, prior_turns)
-        chunks = await self.knowledge_service.search_chunks(db, search_query, top_k=6)
+        chunks = await self.knowledge_service.search_chunks(db, search_query, top_k=4)
 
         if session is None:
             session = self.repo.create_session(db, user_id, title=raw_question[:80])
@@ -272,7 +275,7 @@ class RagChatService:
                 self.repo.delete_message(db, turn.user_message_id)
                 raise
 
-        final_citations = _filter_citations_after_tools(mutable_citations, used_tools)
+        final_citations = _filter_citations_after_tools(mutable_citations, used_tools, answer)
         citation_dicts = [c.model_dump() for c in final_citations]
         used_labels = [get_tool_display_label(t) for t in used_tools]
 
@@ -381,7 +384,7 @@ class RagChatService:
                 raise
             full_answer = "".join(collected).strip()
 
-        final_citations = _filter_citations_after_tools(mutable_citations, used_tools)
+        final_citations = _filter_citations_after_tools(mutable_citations, used_tools, full_answer)
         final_citation_dicts = [c.model_dump() for c in final_citations]
         used_labels = [get_tool_display_label(t) for t in used_tools]
 

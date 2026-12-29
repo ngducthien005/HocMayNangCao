@@ -115,6 +115,15 @@ def get_tool_display_label(tool_name: str) -> str:
     return TOOL_DISPLAY_LABELS.get(tool_name, tool_name)
 
 
+def _format_vn_date(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    parts = raw.strip()[:10].split("-")
+    if len(parts) == 3 and len(parts[0]) == 4:
+        return f"{parts[2]}/{parts[1]}/{parts[0]}"
+    return raw
+
+
 class StudentToolExecutor:
     """Thực thi các công cụ chỉ đọc (Read-Only) phạm vi phiên JWT của sinh viên kèm ẩn danh PII."""
 
@@ -245,7 +254,7 @@ class StudentToolExecutor:
                     "period_range": i.period_range,
                     "room": i.room,
                     "lecturer": i.lecturer,
-                    "exam_date": i.exam_date,
+                    "exam_date": _format_vn_date(i.exam_date),
                 }
                 for i in items
             ],
@@ -266,7 +275,7 @@ class StudentToolExecutor:
                     "amount_paid_vnd": r.amount_paid,
                     "remaining_debt_vnd": remaining,
                     "status": r.status,
-                    "due_date": r.due_date,
+                    "due_date": _format_vn_date(r.due_date),
                 }
             )
         payload = {

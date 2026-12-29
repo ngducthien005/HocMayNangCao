@@ -82,12 +82,12 @@ function createWelcomeMessage(): UiChatMessage {
     citations: [
       {
         document_title:
-          "Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ (trích yếu)",
-        source_filename: "quy_che_dao_tao_tin_chi.txt",
-        section_ref: "Điều 10 & Điều 14",
-        page_number: 5,
+          "Quy định về xét, cấp học bổng khuyến khích học tập (QĐ 1061/QĐ-ĐHXD)",
+        source_filename: "QD_1061_DHXD_2020_Hoc_bong_KKHT.pdf",
+        section_ref: "Chương II - Điều 4, 5, 6",
+        page_number: 4,
         excerpt:
-          "Mỗi học kỳ chính sinh viên đăng ký tối thiểu 14 tín chỉ, tối đa 22 tín chỉ; học bổng KKHT xét từ GPA học kỳ >= 2.50 (Khá), >= 3.20 (Giỏi), >= 3.60 (Xuất sắc), tối thiểu 15 tín chỉ (QĐ 1061/QĐ-ĐHXD năm 2020).",
+          "Mỗi học kỳ chính sinh viên đăng ký tối thiểu 14 tín chỉ, tối đa 22 tín chỉ; học bổng KKHT xét từ GPA học kỳ >= 2.50 (Khá), >= 3.20 (Giỏi), >= 3.60 (Xuất sắc), không có môn dưới C, tối thiểu 15 tín chỉ.",
         score: 0.95,
       },
     ],

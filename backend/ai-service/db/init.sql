@@ -394,7 +394,7 @@ FROM (VALUES
   ('Kế hoạch đăng ký học phần học kỳ 2 năm học 2025-2026', 'Đào tạo',
    'Sinh viên kiểm tra khung CTĐT, hoàn thành học phí và đăng ký học phần từ 08:00 ngày 15/12/2025 đến 17:00 ngày 22/12/2025.', TRUE, TIMESTAMPTZ '2025-12-01 08:00:00+00'),
   ('Thông báo xét cấp học bổng khuyến khích học tập kỳ 2025-1', 'Công tác sinh viên',
-   'Điều kiện xét học bổng: đạt tối thiểu 15 tín chỉ/kỳ, GPA >= 3.20 (Khá) hoặc >= 3.60 (Giỏi), điểm rèn luyện từ Tốt trở lên.', TRUE, TIMESTAMPTZ '2025-11-28 09:00:00+00'),
+   'Điều kiện xét học bổng KKHT (QĐ 1061/QĐ-ĐHXD): đăng ký tối thiểu 15 tín chỉ/kỳ, không có học phần dưới điểm C, GPA học kỳ >= 2.50 (Khá), >= 3.20 (Giỏi), >= 3.60 (Xuất sắc) kèm điểm rèn luyện tương ứng.', TRUE, TIMESTAMPTZ '2025-11-28 09:00:00+00'),
   ('Lịch thi kết thúc học phần đợt 1 học kỳ 2025-1', 'Khảo thí',
    'Sinh viên xem chi tiết phòng thi và số báo danh tại mục Học tập -> Lịch thi trước ngày thi tối thiểu 7 ngày.', FALSE, TIMESTAMPTZ '2025-11-22 10:30:00+00'),
   ('Nhắc hoàn thành học phí học kỳ 2 năm học 2025-2026', 'Tài chính',
@@ -419,33 +419,19 @@ WHERE NOT EXISTS (
   SELECT 1 FROM tuitions ex WHERE ex.student_id = s.id AND ex.semester = t.semester
 );
 
--- Kho tài liệu quy chế cho RAG
+-- Kho tài liệu thông báo học phí khởi tạo (6 bộ quy chế chính thức được nạp qua app.modules.knowledge.backfill)
 INSERT INTO documents (title, source_filename, doc_type, status, chunk_count)
 SELECT d.title, d.source_filename, d.doc_type, 'indexed', d.chunk_count
 FROM (VALUES
-  ('Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ (trích yếu)', 'quy_che_dao_tao_tin_chi.txt', 'Quy chế đào tạo', 3),
-  ('Quy định xét cấp học bổng và hỗ trợ sinh viên năm học 2025-2026', 'quy_dinh_hoc_bong_huce.pdf', 'Công tác sinh viên', 2),
   ('Thông báo thu học phí năm học 2025-2026', 'ke_hoach_thu_hoc_phi_2025_2026.pdf', 'Tài chính', 2)
 ) AS d(title, source_filename, doc_type, chunk_count)
 WHERE NOT EXISTS (
   SELECT 1 FROM documents ex WHERE ex.source_filename = d.source_filename
 );
 
-UPDATE documents SET chunk_count = 3 WHERE source_filename = 'quy_che_dao_tao_tin_chi.txt';
-
 INSERT INTO document_chunks (document_id, chunk_index, section_ref, page_number, content)
 SELECT d.id, ch.idx, ch.sec, ch.pg, ch.txt
 FROM (VALUES
-  ('quy_che_dao_tao_tin_chi.txt', 0, 'Điều 14 - Điều kiện xét học bổng khuyến khích học tập', 8,
-   'Sinh viên được xét học bổng khuyến khích học tập khi đăng ký và hoàn thành tối thiểu 15 tín chỉ trong học kỳ chính, không có học phần nào bị điểm F trong kỳ xét, điểm trung bình học kỳ từ 3.20 trở lên (loại Khá) hoặc 3.60 trở lên (loại Giỏi), và điểm rèn luyện đạt từ 80 điểm trở lên.'),
-  ('quy_che_dao_tao_tin_chi.txt', 1, 'Điều 10 - Đăng ký khối lượng học tập và học phần tiên quyết', 5,
-   'Mỗi học kỳ chính sinh viên được đăng ký tối thiểu 14 tín chỉ và tối đa 22 tín chỉ (trừ học kỳ cuối). Sinh viên bắt buộc phải hoàn thành học phần tiên quyết mới được đăng ký học phần tiếp theo, và được ưu tiên đăng ký học lại các học phần điểm F.'),
-  ('quy_che_dao_tao_tin_chi.txt', 2, 'Tổng quan Quy chế đào tạo tín chỉ HUCE', 1,
-   'Hệ thống đào tạo theo tín chỉ áp dụng cho sinh viên chính quy Trường Đại học Xây dựng Hà Nội (HUCE). Điểm học phần tính theo thang điểm 10 rồi quy đổi sang thang điểm 4 (A=4.0, B+=3.5, B=3.0, C+=2.5, C=2.0, D+=1.5, D=1.0, F=0.0). Học phần điểm F phải đăng ký học lại.'),
-  ('quy_dinh_hoc_bong_huce.pdf', 0, 'Điều 3 - Tiêu chuẩn xét học bổng Khá, Giỏi, Xuất sắc', 2,
-   'Mức học bổng khuyến khích học tập được xét theo từng học kỳ dựa trên GPA học kỳ và điểm rèn luyện: Loại Khá (GPA >= 3.20, ĐRL >= 80), Loại Giỏi (GPA >= 3.60, ĐRL >= 80), Loại Xuất sắc (GPA >= 3.60, ĐRL >= 90). Không xét sinh viên có môn thi lại hoặc điểm F trong kỳ.'),
-  ('quy_dinh_hoc_bong_huce.pdf', 1, 'Điều 5 - Thời gian nộp hồ sơ miễn giảm học phí & hỗ trợ', 4,
-   'Sinh viên thuộc diện chính sách nộp hồ sơ miễn giảm học phí tại Phòng Công tác Sinh viên trong vòng 30 ngày kể từ đầu học kỳ chính để được cập nhật vào công nợ học phí.'),
   ('ke_hoach_thu_hoc_phi_2025_2026.pdf', 0, 'Mục 1 - Đơn giá tín chỉ và mức thu học phí 2025-2026', 1,
    'Học phí học kỳ 2025-1 và 2025-2 của sinh viên chính quy được tính theo số tín chỉ đăng ký thực tế. Sinh viên xem chi tiết số tiền phải nộp và trạng thái thanh toán tại mục Học tập -> Công nợ học phí.'),
   ('ke_hoach_thu_hoc_phi_2025_2026.pdf', 1, 'Mục 2 - Thời hạn và phương thức nộp học phí', 2,

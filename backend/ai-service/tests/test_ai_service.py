@@ -496,9 +496,24 @@ class TestGeminiMultiturnAndRateLimit(unittest.TestCase):
             sch_obj = json.loads(await executor.execute("get_my_schedules", {"schedule_type": "exam"}))
             self.assertEqual(sch_obj["count"], 1)
             self.assertEqual(sch_obj["schedules"][0]["room"], "H2-204")
+            self.assertEqual(sch_obj["schedules"][0]["exam_date"], "16/01/2026")
 
             tui_obj = json.loads(await executor.execute("get_my_tuitions", {}))
             self.assertEqual(tui_obj["total_remaining_debt_vnd"], 9120000)
+            self.assertEqual(tui_obj["tuitions"][0]["due_date"], "25/01/2026")
+
+            # Kiểm tra _filter_citations_after_tools giữ nguyên chỉ số khi có [Nguồn X] và lọc nhiễu khi không trích nguồn
+            from app.modules.rag_chat.schemas import CitationDTO
+            from app.modules.rag_chat.service import _filter_citations_after_tools
+
+            sample_cits = [
+                CitationDTO(document_title="A", source_filename="a.pdf", excerpt="...", score=0.65),
+                CitationDTO(document_title="B", source_filename="b.pdf", excerpt="...", score=0.91),
+            ]
+            kept = _filter_citations_after_tools(sample_cits, ["get_my_academic_transcript"], "Theo [Nguồn 2 - Điều 4]...")
+            self.assertEqual(len(kept), 2)
+            pruned = _filter_citations_after_tools([sample_cits[0]], ["get_my_schedules"], "Lịch thi của bạn ngày 16/01/2026.")
+            self.assertEqual(pruned, [])
 
             rm_raw = await executor.execute("recommend_my_roadmap", {"max_credits": 18})
             self.assertNotIn("Nguyễn Minh Tuấn", rm_raw)

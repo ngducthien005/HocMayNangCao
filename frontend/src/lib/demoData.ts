@@ -46,7 +46,7 @@ export const DEMO_ANNOUNCEMENTS: AnnouncementDTO[] = [
     title: "Thông báo xét cấp học bổng khuyến khích học tập kỳ 2025-1",
     category: "Công tác sinh viên",
     content:
-      "Điều kiện xét học bổng: đạt tối thiểu 15 tín chỉ/kỳ, GPA >= 3.20 (Khá) hoặc >= 3.60 (Giỏi), điểm rèn luyện từ Tốt trở lên.",
+      "Điều kiện xét học bổng KKHT (QĐ 1061/QĐ-ĐHXD): đăng ký tối thiểu 15 tín chỉ/kỳ, không có học phần dưới điểm C, GPA học kỳ >= 2.50 (Khá), >= 3.20 (Giỏi), >= 3.60 (Xuất sắc) kèm điểm rèn luyện tương ứng.",
     is_pinned: true,
     published_at: "2025-11-28T09:00:00Z",
   },
@@ -367,20 +367,22 @@ export const DEMO_ADMIN_STUDENTS: AdminStudentDTO[] = [
 export const DEMO_KNOWLEDGE_DOCS: DocumentDTO[] = [
   {
     id: 1,
-    title: "Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ (trích yếu)",
-    source_filename: "quy_che_dao_tao_tin_chi.txt",
+    title:
+      "Quy chế đào tạo trình độ Đại học & Chuyên sâu đặc thù bậc 7 (QĐ 1486/QĐ-ĐHXDHN năm 2023)",
+    source_filename: "1486_001.pdf",
     doc_type: "Quy chế đào tạo",
     status: "indexed",
-    chunk_count: 2,
+    chunk_count: 78,
     created_at: "2025-11-01T08:00:00Z",
   },
   {
     id: 2,
-    title: "Quy định xét cấp học bổng và hỗ trợ sinh viên năm học 2025-2026",
-    source_filename: "quy_dinh_hoc_bong_huce.pdf",
+    title:
+      "Quy định về xét, cấp học bổng khuyến khích học tập (QĐ 1061/QĐ-ĐHXD ngày 25/08/2020)",
+    source_filename: "QD_1061_DHXD_2020_Hoc_bong_KKHT.pdf",
     doc_type: "Công tác sinh viên",
     status: "indexed",
-    chunk_count: 6,
+    chunk_count: 22,
     created_at: "2025-11-12T10:15:00Z",
   },
 ];
@@ -613,17 +615,17 @@ export function answerDemoRag(question: string): {
   ) {
     return {
       answer:
-        "Kết quả học tập cá nhân hiện tại của bạn (Ngành `CNTT-K66`):\n• **CPA tích lũy:** **2.58 / 4.00** (xếp hạng học lực Bình thường theo QĐ 1486/QĐ-ĐHXDHN).\n• **Tín chỉ tích lũy:** **10 / 150** tín chỉ (đang học `IT2020` - 3 TC).\n• **Học phần nợ (điểm F):** `IT1020` (Cấu trúc dữ liệu & Giải thuật - 3.6/10).\n• **Đối chiếu học bổng:** Hiện chưa đủ điều kiện học bổng Khá (yêu cầu GPA kỳ ≥ 3.20, tối thiểu 15 TC/kỳ và không có môn điểm F).",
+        "Kết quả học tập cá nhân hiện tại của bạn (Ngành `CNTT-K66`):\n• **CPA tích lũy:** **2.58 / 4.00** (xếp hạng học lực Bình thường theo QĐ 1486/QĐ-ĐHXDHN).\n• **Tín chỉ tích lũy:** **10 / 150** tín chỉ (đang học `IT2020` - 3 TC).\n• **Học phần nợ (điểm F):** `IT1020` (Cấu trúc dữ liệu & Giải thuật - 3.6/10).\n• **Đối chiếu học bổng (QĐ 1061/QĐ-ĐHXD):** Hiện chưa đủ điều kiện xét học bổng KKHT (yêu cầu đăng ký tối thiểu 15 TC/kỳ, GPA kỳ ≥ 2.50 và không có môn dưới điểm C).",
       citations: [
         {
           document_title:
-            "Quy định xét cấp học bổng và hỗ trợ sinh viên năm học 2025-2026",
-          source_filename: "quy_dinh_hoc_bong_huce.pdf",
-          section_ref: "Điều 3 - Tiêu chuẩn xét học bổng Khá, Giỏi, Xuất sắc",
-          page_number: 2,
+            "Quy định về xét, cấp học bổng khuyến khích học tập (QĐ 1061/QĐ-ĐHXD)",
+          source_filename: "QD_1061_DHXD_2020_Hoc_bong_KKHT.pdf",
+          section_ref: "Chương II - Điều 4, 5, 6",
+          page_number: 4,
           excerpt:
-            "Loại Khá (GPA >= 3.20, ĐRL >= 80), Loại Giỏi (GPA >= 3.60, ĐRL >= 80), Loại Xuất sắc (GPA >= 3.60, ĐRL >= 90). Không xét sinh viên có môn điểm F.",
-          score: 0.93,
+            "Tối thiểu 15 tín chỉ/kỳ, không có học phần dưới điểm C; GPA học kỳ: Khá (2,50 ÷ 3,19), Giỏi (3,20 ÷ 3,59), Xuất sắc (3,60 ÷ 4,00).",
+          score: 0.95,
         },
       ],
       usedTools: ["Bảng điểm & CPA cá nhân"],
@@ -631,20 +633,20 @@ export function answerDemoRag(question: string): {
     };
   }
 
-  if (q.includes("học bổng") || q.includes("3.2") || q.includes("gpa")) {
+  if (q.includes("học bổng") || q.includes("2.5") || q.includes("3.2") || q.includes("gpa")) {
     return {
       answer:
-        "Để đủ điều kiện xét học bổng khuyến khích học tập, sinh viên cần:\n• Hoàn thành tối thiểu 15 tín chỉ trong học kỳ chính.\n• Không có học phần nào bị điểm F trong kỳ xét.\n• GPA học kỳ đạt từ 3.20 trở lên (loại Khá) hoặc từ 3.60 trở lên (loại Giỏi), kết hợp điểm rèn luyện từ 80 điểm (Tốt) trở lên.",
+        "Theo QĐ 1061/QĐ-ĐHXD, để đủ điều kiện xét học bổng khuyến khích học tập, sinh viên cần:\n• Đăng ký học và thi tối thiểu **15 tín chỉ** trong học kỳ xét.\n• Không có học phần nào dưới mức **điểm C** và không bị kỷ luật từ khiển trách trở lên.\n• GPA học kỳ đạt từ **2.50–3.19** (loại Khá), **3.20–3.59** (loại Giỏi), hoặc **3.60–4.00** (loại Xuất sắc) kết hợp điểm rèn luyện tương ứng.",
       citations: [
         {
           document_title:
-            "Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ (trích yếu)",
-          source_filename: "quy_che_dao_tao_tin_chi.txt",
-          section_ref: "Điều 14 - Điều kiện xét học bổng khuyến khích học tập",
-          page_number: 8,
+            "Quy định về xét, cấp học bổng khuyến khích học tập (QĐ 1061/QĐ-ĐHXD)",
+          source_filename: "QD_1061_DHXD_2020_Hoc_bong_KKHT.pdf",
+          section_ref: "Chương II - Điều 4, 5, 6",
+          page_number: 4,
           excerpt:
-            "Sinh viên được xét học bổng khuyến khích học tập khi đăng ký và hoàn thành tối thiểu 15 tín chỉ trong học kỳ chính, không có học phần nào bị điểm F trong kỳ xét, điểm trung bình học kỳ từ 3.20 trở lên...",
-          score: 0.94,
+            "Số tín chỉ học phần đăng ký học và thi trong kỳ tối thiểu 15 tín chỉ; điểm trung bình chung học tập >= 2,5 (thang điểm 4) và không có học phần nào có kết quả dưới mức điểm C.",
+          score: 0.96,
         },
       ],
       disclaimer,
@@ -664,10 +666,10 @@ export function answerDemoRag(question: string): {
       citations: [
         {
           document_title:
-            "Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ (trích yếu)",
-          source_filename: "quy_che_dao_tao_tin_chi.txt",
-          section_ref: "Điều 10 - Đăng ký khối lượng học tập và học phần tiên quyết",
-          page_number: 5,
+            "Quy chế đào tạo trình độ Đại học & Chuyên sâu đặc thù bậc 7 (QĐ 1486/QĐ-ĐHXDHN)",
+          source_filename: "1486_001.pdf",
+          section_ref: "Chương II - Điều 10",
+          page_number: 8,
           excerpt:
             "Sinh viên bắt buộc phải hoàn thành học phần tiên quyết mới được đăng ký học phần tiếp theo, và được ưu tiên đăng ký học lại các học phần điểm F.",
           score: 0.92,
@@ -684,10 +686,10 @@ export function answerDemoRag(question: string): {
       citations: [
         {
           document_title:
-            "Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ (trích yếu)",
-          source_filename: "quy_che_dao_tao_tin_chi.txt",
-          section_ref: "Điều 10 - Đăng ký khối lượng học tập",
-          page_number: 5,
+            "Quy chế đào tạo trình độ Đại học & Chuyên sâu đặc thù bậc 7 (QĐ 1486/QĐ-ĐHXDHN)",
+          source_filename: "1486_001.pdf",
+          section_ref: "Chương II - Điều 10",
+          page_number: 8,
           excerpt:
             "Mỗi học kỳ chính sinh viên được đăng ký tối thiểu 14 tín chỉ và tối đa 22 tín chỉ (trừ học kỳ cuối).",
           score: 0.9,
@@ -722,9 +724,9 @@ export function answerDemoRag(question: string): {
     citations: [
       {
         document_title:
-          "Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ (trích yếu)",
-        source_filename: "quy_che_dao_tao_tin_chi.txt",
-        section_ref: "Tổng quan Quy chế đào tạo",
+          "Quy chế đào tạo trình độ Đại học & Chuyên sâu đặc thù bậc 7 (QĐ 1486/QĐ-ĐHXDHN)",
+        source_filename: "1486_001.pdf",
+        section_ref: "Chương I - Quy định chung",
         page_number: 1,
         excerpt:
           "Hệ thống đào tạo theo tín chỉ áp dụng cho sinh viên chính quy Trường Đại học Xây dựng.",

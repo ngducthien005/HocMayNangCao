@@ -71,10 +71,24 @@ OFFICIAL_CORPORA = [
 ]
 
 
+LEGACY_SYNTHETIC_SOURCES = (
+    "quy_che_dao_tao_tin_chi.txt",
+    "quy_dinh_hoc_bong_huce.pdf",
+)
+
+
 def seed_official_corpora(db: Session, force_replace: bool = False) -> int:
     """Nạp idempotent 6 bộ văn bản Quy chế HUCE chính thức vào bảng documents & document_chunks."""
     repo = KnowledgeRepository()
     inserted_chunks = 0
+
+    for legacy_filename in LEGACY_SYNTHETIC_SOURCES:
+        legacy_doc = db.scalar(
+            select(DocumentModel).where(DocumentModel.source_filename == legacy_filename)
+        )
+        if legacy_doc is not None:
+            repo.delete_document(db, legacy_doc.id)
+            print(f"Removed obsolete synthetic seed '{legacy_filename}'.")
 
     for spec in OFFICIAL_CORPORA:
         json_path = SEED_DOCS_DIR / spec["json_file"]
