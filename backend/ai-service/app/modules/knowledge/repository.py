@@ -4,6 +4,13 @@ from sqlalchemy.orm import Session
 from app.modules.knowledge.models import DocumentChunkModel, DocumentModel
 
 
+_VI_STOPWORDS = frozenset({
+    "là", "của", "và", "có", "được", "không", "cho", "em", "tôi", "mình", "bạn",
+    "các", "những", "với", "trong", "về", "như", "thế", "nào", "khi", "thì", "hay",
+    "hoặc", "tại", "từ", "đến", "này", "đó", "bao", "nhiêu", "hỏi", "xem", "vậy",
+})
+
+
 class KnowledgeRepository:
     def list_documents(self, db: Session) -> list[DocumentModel]:
         return list(db.scalars(select(DocumentModel).order_by(DocumentModel.created_at.desc())))
@@ -54,7 +61,9 @@ class KnowledgeRepository:
             t.replace("%", "").replace("_", "").strip()
             for t in terms
             if t.replace("%", "").replace("_", "").strip()
-        ][:10]
+        ]
+        filtered = [t for t in clean_terms if t.lower() not in _VI_STOPWORDS]
+        clean_terms = (filtered or clean_terms)[:10]
         if not clean_terms:
             return []
 

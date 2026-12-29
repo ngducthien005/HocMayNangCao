@@ -430,6 +430,18 @@ public sealed class CoreApiIntegrationTests
         });
         Assert.Equal(HttpStatusCode.OK, restoreGrade.StatusCode);
 
+        // PATCH bỏ trống process_score phải giữ nguyên 9.0 và tính đúng total_score_10 = 8.7
+        var partialPatchGrade = await client.PatchAsJsonAsync($"/api/v1/portal/admin/grades/{createdGradeId}", new
+        {
+            final_score = 8.5m,
+        });
+        Assert.Equal(HttpStatusCode.OK, partialPatchGrade.StatusCode);
+        using (var ppDoc = JsonDocument.Parse(await partialPatchGrade.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(9.0, ppDoc.RootElement.GetProperty("process_score").GetDouble());
+            Assert.Equal(8.7, ppDoc.RootElement.GetProperty("total_score_10").GetDouble());
+        }
+
         // Lịch thi bắt buộc exam_date
         var badExam = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
         {

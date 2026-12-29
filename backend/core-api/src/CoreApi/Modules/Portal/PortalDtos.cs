@@ -125,11 +125,25 @@ public sealed class AdminCreateGradeRequest
 
 public sealed class AdminUpdateGradeRequest
 {
-    [Range(0, 10)]
-    public decimal? ProcessScore { get; set; }
+    private decimal? _processScore;
+    private decimal? _finalScore;
 
     [Range(0, 10)]
-    public decimal? FinalScore { get; set; }
+    public decimal? ProcessScore
+    {
+        get => _processScore;
+        set { _processScore = value; HasProcessScore = true; }
+    }
+
+    [Range(0, 10)]
+    public decimal? FinalScore
+    {
+        get => _finalScore;
+        set { _finalScore = value; HasFinalScore = true; }
+    }
+
+    [JsonIgnore] public bool HasProcessScore { get; private set; }
+    [JsonIgnore] public bool HasFinalScore { get; private set; }
 
     [Range(0, 10)]
     [JsonPropertyName("total_score_10")]

@@ -50,6 +50,18 @@ public sealed class PortalService
             row.LetterGrade,
             row.Status);
 
+    private static int DayOfWeekOrder(string dayOfWeek) => dayOfWeek.Trim().ToLowerInvariant() switch
+    {
+        var s when s.Contains("2") => 2,
+        var s when s.Contains("3") => 3,
+        var s when s.Contains("4") => 4,
+        var s when s.Contains("5") => 5,
+        var s when s.Contains("6") => 6,
+        var s when s.Contains("7") => 7,
+        var s when s.Contains("chủ nhật") || s.Contains("cn") => 8,
+        _ => 9,
+    };
+
     private static ScheduleItemDto ScheduleToDto(Schedule row, string courseCode, string courseName) =>
         new(
             row.Id,
@@ -212,12 +224,13 @@ public sealed class PortalService
         var rows = await _db.Schedules
             .AsNoTracking()
             .Where(x => x.ProgramId == student.ProgramId)
-            .OrderBy(x => x.ScheduleType)
-            .ThenBy(x => x.DayOfWeek)
             .ToListAsync(ct);
 
         return rows
             .Where(s => courseMap.ContainsKey(s.CourseId))
+            .OrderByDescending(s => s.Semester)
+            .ThenBy(s => s.ExamDate ?? DateOnly.MaxValue)
+            .ThenBy(s => DayOfWeekOrder(s.DayOfWeek))
             .Select(s => ScheduleToDto(s, courseMap[s.CourseId].Code, courseMap[s.CourseId].Name))
             .ToList();
     }
@@ -314,12 +327,15 @@ public sealed class PortalService
         var scheduleRows = await _db.Schedules
             .AsNoTracking()
             .Where(x => x.ProgramId == student.ProgramId)
-            .OrderBy(x => x.ScheduleType)
-            .ThenBy(x => x.DayOfWeek)
             .ToListAsync(ct);
 
+        var inProgressSet = transcript.InProgressCodes.ToHashSet(StringComparer.Ordinal);
         var upcomingSchedules = scheduleRows
             .Where(s => courseMap.ContainsKey(s.CourseId))
+            .OrderByDescending(s => inProgressSet.Contains(courseMap[s.CourseId].Code))
+            .ThenByDescending(s => s.Semester)
+            .ThenBy(s => s.ExamDate ?? DateOnly.MaxValue)
+            .ThenBy(s => DayOfWeekOrder(s.DayOfWeek))
             .Take(5)
             .Select(s => ScheduleToDto(s, courseMap[s.CourseId].Code, courseMap[s.CourseId].Name))
             .ToList();
@@ -516,8 +532,8 @@ public sealed class PortalService
             ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy bản ghi điểm.");
 
         var course = await _curriculumService.GetCourseByIdAsync(grade.CourseId, ct);
-        var newProcess = payload.ProcessScore;
-        var newFinal = payload.FinalScore;
+        var newProcess = payload.HasProcessScore ? payload.ProcessScore : grade.ProcessScore;
+        var newFinal = payload.HasFinalScore ? payload.FinalScore : grade.FinalScore;
 
         GradeCalculationResult calc;
         try

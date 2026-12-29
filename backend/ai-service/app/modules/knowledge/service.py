@@ -179,20 +179,22 @@ class KnowledgeService:
                 detail="Không trích xuất được văn bản từ tệp tải lên (tệp không có chữ hoặc là PDF dạng ảnh quét chưa qua OCR).",
             )
 
+        doc_title = title.strip() or filename
+        ai_client = get_ai_client()
+        embed_inputs = [
+            f"{doc_title} | {sec_ref}\n{piece}"
+            for _, sec_ref, piece in structured_chunks
+        ]
+        # Embed trước khi tạo bản ghi document để tránh rác status="processing" khi Gemini lỗi
+        vectors = await ai_client.embed_batch(embed_inputs, is_query=False)
+
         doc = self.repo.create_document(
             db,
-            title=title.strip() or filename,
+            title=doc_title,
             source_filename=filename,
             doc_type=doc_type,
             uploaded_by=uploaded_by,
         )
-
-        ai_client = get_ai_client()
-        embed_inputs = [
-            f"{doc.title} | {sec_ref}\n{piece}"
-            for _, sec_ref, piece in structured_chunks
-        ]
-        vectors = await ai_client.embed_batch(embed_inputs, is_query=False)
         chunk_models = [
             DocumentChunkModel(
                 document_id=doc.id,
@@ -205,7 +207,11 @@ class KnowledgeService:
             for chunk_idx, (page_num, sec_ref, piece) in enumerate(structured_chunks)
         ]
 
-        self.repo.save_chunks(db, doc, chunk_models)
+        try:
+            self.repo.save_chunks(db, doc, chunk_models)
+        except Exception:
+            self.repo.delete_document(db, doc.id)
+            raise
         return DocumentDTO(
             id=doc.id,
             title=doc.title,

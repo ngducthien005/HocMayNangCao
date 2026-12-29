@@ -220,12 +220,16 @@ app.UseMiddleware<RequestContextMiddleware>();
 app.UseCors();
 app.UseRateLimiter();
 
-app.UseSwagger();
-app.UseSwaggerUI(options =>
+if (app.Environment.IsDevelopment() ||
+    string.Equals(Environment.GetEnvironmentVariable("ENABLE_SWAGGER"), "true", StringComparison.OrdinalIgnoreCase))
 {
-    options.SwaggerEndpoint("/swagger/v1/swagger.json", "CoreApi (.NET 10) v1");
-    options.RoutePrefix = "docs";
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "CoreApi (.NET 10) v1");
+        options.RoutePrefix = "docs";
+    });
+}
 
 app.UseAuthentication();
 app.UseAuthorization();

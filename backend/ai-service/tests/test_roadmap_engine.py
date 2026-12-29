@@ -96,6 +96,23 @@ class TestRoadmapEngineAndPII(unittest.TestCase):
                 completed.add(rec.code)
         self.assertEqual(completed, set(spec_map.keys()))
 
+    def test_unlock_count_priority_descending(self) -> None:
+        courses = [
+            CourseSpec("C0", "Môn mở 0 môn", 3, 2, True, "Cơ sở ngành", ()),
+            CourseSpec("C1", "Môn mở 1 môn", 3, 2, True, "Cơ sở ngành", ()),
+            CourseSpec("C2", "Môn mở 2 môn", 3, 2, True, "Cơ sở ngành", ()),
+            CourseSpec("D1", "Phụ thuộc C1", 3, 3, True, "Chuyên ngành", ("C1",)),
+            CourseSpec("D2", "Phụ thuộc C2 a", 3, 3, True, "Chuyên ngành", ("C2",)),
+            CourseSpec("D3", "Phụ thuộc C2 b", 3, 3, True, "Chuyên ngành", ("C2",)),
+        ]
+        recommended, _, _ = recommend_next_semester(
+            courses=courses,
+            passed_codes=set(),
+            failed_codes=set(),
+            max_credits=9,
+        )
+        self.assertEqual([c.code for c in recommended], ["C2", "C1", "C0"])
+
     def test_pii_redaction(self) -> None:
         raw = (
             "Sinh viên Nguyễn Minh Tuấn (MSSV 21010001), SĐT 0912345678, "

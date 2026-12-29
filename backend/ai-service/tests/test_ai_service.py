@@ -426,6 +426,7 @@ class TestGeminiMultiturnAndRateLimit(unittest.TestCase):
         )
         from fastapi import HTTPException
 
+        self.assertEqual(normalize_gemini_model(""), "gemini-3.5-flash-lite")
         self.assertEqual(normalize_gemini_model("gemini-2.5-flash"), "gemini-helium")
         self.assertEqual(normalize_gemini_model("gemini-helium"), "gemini-helium")
         self.assertEqual(
@@ -504,6 +505,29 @@ class TestGeminiMultiturnAndRateLimit(unittest.TestCase):
             rm_obj = json.loads(rm_raw)
             rec_codes = [c["code"] for c in rm_obj["next_semester_courses"]]
             self.assertEqual(rec_codes[0], "IT1020")
+
+            # B8: max_credits > 28 tự fallback về max_credits_per_term (22); 28 hợp lệ
+            rm_over = json.loads(await executor.execute("recommend_my_roadmap", {"max_credits": 29}))
+            self.assertEqual(rm_over["max_credits_limit"], 22)
+            rm_max = json.loads(await executor.execute("recommend_my_roadmap", {"max_credits": 28}))
+            self.assertEqual(rm_max["max_credits_limit"], 28)
+
+            # B5: _resolve_pii_context che họ tên SV và cache theo user_id
+            from app.modules.rag_chat.service import RagChatService
+            from app.shared.pii import redact_pii
+
+            rag_svc = RagChatService(core_api_client=fake_core)  # type: ignore[arg-type]
+            calls_before = len(fake_core.received_auth_headers)
+            pii_ctx = await rag_svc._resolve_pii_context(2, "Bearer test-student-jwt")
+            self.assertIsNotNone(pii_ctx)
+            self.assertNotIn(
+                "Nguyễn Minh Tuấn",
+                redact_pii("Em là Nguyễn Minh Tuấn hỏi học bổng", pii_ctx),
+            )
+            calls_after_first = len(fake_core.received_auth_headers)
+            await rag_svc._resolve_pii_context(2, "Bearer test-student-jwt")
+            self.assertEqual(calls_after_first, calls_before + 1)
+            self.assertEqual(len(fake_core.received_auth_headers), calls_after_first)
 
             mock_ai = MockAIClient()
             ans, used = await mock_ai.generate_with_tools(
@@ -625,6 +649,60 @@ class TestGeminiMultiturnAndRateLimit(unittest.TestCase):
             self.assertEqual(stream_events[0], ("tool", "get_my_academic_transcript"))
             streamed_text = "".join(val for kind, val in stream_events if kind == "token")
             self.assertEqual(streamed_text, "CPA của bạn là **3.50**.")
+
+            # 3. stream_generate_with_tools: nếu stream không phát token nào, fallback vẫn giữ nguyên steps chứa function_result
+            captured_fallback_inputs: list[list[dict]] = []
+
+            async def _fake_empty_stream_create(**kwargs):
+                inp = kwargs["input"]
+                if kwargs.get("stream"):
+                    async def _empty_gen():
+                        if False:
+                            yield None
+
+                    return _empty_gen()
+                if kwargs.get("tools"):
+                    has_res = isinstance(inp, list) and any(
+                        isinstance(step, dict) and step.get("type") == "function_result"
+                        for step in inp
+                    )
+                    if not has_res:
+                        return SimpleNamespace(
+                            steps=[_FakeFunctionCallStep("call_ctx_1", "get_my_academic_transcript", {})],
+                            output_text="",
+                        )
+                    captured_fallback_inputs.append(list(inp))
+                    return SimpleNamespace(steps=[], output_text="Tổng hợp giữ nguyên ngữ cảnh.")
+                return SimpleNamespace(steps=[], output_text="ok")
+
+            client._client = SimpleNamespace(
+                aio=SimpleNamespace(interactions=SimpleNamespace(create=_fake_empty_stream_create))
+            )
+            fb_events: list[tuple[str, str]] = []
+            async for ev in client.stream_generate_with_tools(
+                system_prompt="sys",
+                user_prompt="Câu hỏi gốc cần giữ",
+                tools=[{"type": "function", "name": "get_my_academic_transcript"}],
+                tool_executor=_fake_executor,
+            ):
+                fb_events.append(ev)
+
+            self.assertEqual(fb_events[-1], ("token", "Tổng hợp giữ nguyên ngữ cảnh."))
+            self.assertEqual(len(captured_fallback_inputs), 1)
+            self.assertTrue(
+                any(
+                    step.get("type") == "user_input"
+                    and "Câu hỏi gốc cần giữ" in step.get("content", [{}])[0].get("text", "")
+                    for step in captured_fallback_inputs[0]
+                    if isinstance(step, dict)
+                )
+            )
+            self.assertTrue(
+                any(
+                    isinstance(step, dict) and step.get("type") == "function_result"
+                    for step in captured_fallback_inputs[0]
+                )
+            )
 
         asyncio.run(_exercise())
 

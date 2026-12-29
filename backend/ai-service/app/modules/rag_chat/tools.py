@@ -81,7 +81,7 @@ STUDENT_TOOL_DECLARATIONS: list[dict[str, Any]] = [
             "properties": {
                 "max_credits": {
                     "type": "integer",
-                    "description": "Trần số tín chỉ tối đa sinh viên muốn đăng ký kỳ tới (mặc định theo khung CTĐT, thường 18-22).",
+                    "description": "Trần số tín chỉ tối đa sinh viên muốn đăng ký kỳ tới (từ 6 đến 28, mặc định theo khung CTĐT, thường 18-22).",
                 },
                 "preferred_focus": {
                     "type": "string",
@@ -283,7 +283,7 @@ class StudentToolExecutor:
         raw_max = arguments.get("max_credits")
         max_credits = (
             int(raw_max)
-            if isinstance(raw_max, (int, float)) and 6 <= int(raw_max) <= 30
+            if isinstance(raw_max, (int, float)) and 6 <= int(raw_max) <= 28
             else curriculum.max_credits_per_term
         )
         preferred_focus = str(arguments.get("preferred_focus") or "").strip() or None
