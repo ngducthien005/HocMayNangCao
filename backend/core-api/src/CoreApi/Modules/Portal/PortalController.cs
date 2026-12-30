@@ -49,10 +49,12 @@ public sealed class PortalController : ControllerBase
 
     [HttpGet("schedules")]
     [Authorize]
-    public async Task<ActionResult<List<ScheduleItemDto>>> Schedules(CancellationToken ct)
+    public async Task<ActionResult<List<ScheduleItemDto>>> Schedules(
+        [FromQuery(Name = "semester")] string? semester = null,
+        CancellationToken ct = default)
     {
         var user = User.ToAuthUser();
-        return Ok(await _service.GetSchedulesAsync(user.UserId, ct));
+        return Ok(await _service.GetSchedulesAsync(user.UserId, semester, ct));
     }
 
     [HttpGet("tuitions")]

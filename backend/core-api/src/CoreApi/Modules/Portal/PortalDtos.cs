@@ -215,6 +215,8 @@ public sealed class AdminCreateScheduleRequest
 
 public sealed class AdminUpdateScheduleRequest
 {
+    private DateOnly? _examDate;
+
     [MinLength(3), MaxLength(20)]
     public string? Semester { get; set; }
 
@@ -233,7 +235,13 @@ public sealed class AdminUpdateScheduleRequest
     [MinLength(2), MaxLength(120)]
     public string? Lecturer { get; set; }
 
-    public DateOnly? ExamDate { get; set; }
+    public DateOnly? ExamDate
+    {
+        get => _examDate;
+        set { _examDate = value; HasExamDate = true; }
+    }
+
+    [JsonIgnore] public bool HasExamDate { get; private set; }
 }
 
 public sealed record AnnouncementDto(

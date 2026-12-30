@@ -124,4 +124,64 @@ public sealed class CoreRulesTests
         var key = JwtTokenService.BuildValidationKey(new string('a', 32));
         Assert.Equal(256, key.KeySize);
     }
+
+    [Fact]
+    public void PortalRules_ValidatePeriodRange_ValidAndInvalidCases()
+    {
+        // Valid class schedules (standard 15-period + legacy time strings + bare periods)
+        Assert.Equal((1, 3), (PortalRules.ValidatePeriodRange("Tiết 1 - 3 (06:30 - 09:10)", "class").StartPeriod, PortalRules.ValidatePeriodRange("Tiết 1 - 3 (06:30 - 09:10)", "class").EndPeriod));
+        Assert.Equal((1, 3), (PortalRules.ValidatePeriodRange("Tiết 1-3 (06:45-09:15)", "class").StartPeriod, PortalRules.ValidatePeriodRange("Tiết 1-3 (06:45-09:15)", "class").EndPeriod));
+        Assert.Equal((13, 15), (PortalRules.ValidatePeriodRange("Tiết 13 - 15 (18:15 - 20:55)", "class").StartPeriod, PortalRules.ValidatePeriodRange("Tiết 13 - 15 (18:15 - 20:55)", "class").EndPeriod));
+        Assert.Equal((1, 3), (PortalRules.ValidatePeriodRange("Tiết 1-3", "class").StartPeriod, PortalRules.ValidatePeriodRange("Tiết 1-3", "class").EndPeriod));
+        Assert.Equal((4, 4), (PortalRules.ValidatePeriodRange("Tiết 4", "class").StartPeriod, PortalRules.ValidatePeriodRange("Tiết 4", "class").EndPeriod));
+
+        // Invalid class schedules
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("Tiết 0-3", "class"));
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("Tiết 13-16", "class"));
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("Tiết 20-25", "class"));
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("Tiết 5-2", "class"));
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("Ca 1", "class"));
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("abc", "class"));
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("Tiết 1-3 (25:00-26:00)", "class"));
+
+        // Valid exam schedules
+        Assert.Equal((450, 540), (PortalRules.ValidatePeriodRange("Ca 1", "exam").StartMinute, PortalRules.ValidatePeriodRange("Ca 1", "exam").EndMinute));
+        Assert.Equal((450, 540), (PortalRules.ValidatePeriodRange("Ca 1 (07:30 - 09:00)", "exam").StartMinute, PortalRules.ValidatePeriodRange("Ca 1 (07:30 - 09:00)", "exam").EndMinute));
+        Assert.Equal((1095, 1185), (PortalRules.ValidatePeriodRange("Ca 5 (18:15 - 19:45)", "exam").StartMinute, PortalRules.ValidatePeriodRange("Ca 5 (18:15 - 19:45)", "exam").EndMinute));
+        Assert.Equal((7, 9), (PortalRules.ValidatePeriodRange("Tiết 7 - 9", "exam").StartPeriod, PortalRules.ValidatePeriodRange("Tiết 7 - 9", "exam").EndPeriod));
+        Assert.Equal((450, 540), (PortalRules.ValidatePeriodRange("07:30 - 09:00", "exam").StartMinute, PortalRules.ValidatePeriodRange("07:30 - 09:00", "exam").EndMinute));
+
+        // Invalid exam schedules
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("Ca 0", "exam"));
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("Ca 6", "exam"));
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("Tiết 16-18", "exam"));
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("09:00 - 07:30", "exam"));
+        Assert.Throws<ArgumentException>(() => PortalRules.ValidatePeriodRange("invalid", "exam"));
+    }
+
+    [Fact]
+    public void PortalRules_PeriodRangesOverlap_DetectsOverlapAndLegacyFallback()
+    {
+        Assert.True(PortalRules.PeriodRangesOverlap("Tiết 1 - 3", "class", "Tiết 3 - 5", "class"));
+        Assert.True(PortalRules.PeriodRangesOverlap("Tiết 13 - 15 (18:15 - 20:55)", "class", "Tiết 14 - 15", "class"));
+        Assert.False(PortalRules.PeriodRangesOverlap("Tiết 1 - 3", "class", "Tiết 4 - 6", "class"));
+
+        Assert.True(PortalRules.PeriodRangesOverlap("Ca 1", "exam", "Ca 1 (07:30 - 09:00)", "exam"));
+        Assert.False(PortalRules.PeriodRangesOverlap("Ca 1", "exam", "Ca 2", "exam"));
+
+        // Legacy unparseable strings fallback safely without throwing
+        Assert.True(PortalRules.PeriodRangesOverlap("Khung cũ A", "class", "khung cũ a", "class"));
+        Assert.False(PortalRules.PeriodRangesOverlap("Khung cũ A", "class", "Khung cũ B", "class"));
+    }
+
+    [Fact]
+    public void PortalRules_IsPastExam_Works()
+    {
+        var today = new DateOnly(2026, 12, 29);
+        Assert.True(PortalRules.IsPastExam("exam", new DateOnly(2026, 12, 28), today));
+        Assert.False(PortalRules.IsPastExam("exam", new DateOnly(2026, 12, 29), today));
+        Assert.False(PortalRules.IsPastExam("exam", new DateOnly(2027, 1, 10), today));
+        Assert.False(PortalRules.IsPastExam("exam", null, today));
+        Assert.False(PortalRules.IsPastExam("class", new DateOnly(2020, 1, 1), today));
+    }
 }

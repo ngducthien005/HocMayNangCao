@@ -50,17 +50,84 @@ public sealed class PortalService
             row.LetterGrade,
             row.Status);
 
-    private static int DayOfWeekOrder(string dayOfWeek) => dayOfWeek.Trim().ToLowerInvariant() switch
+    private async Task EnsureScheduleValidAndNoConflictAsync(
+        string semester,
+        string scheduleType,
+        string dayOfWeek,
+        string periodRange,
+        string room,
+        string lecturer,
+        DateOnly? examDate,
+        int? excludeScheduleId,
+        CancellationToken ct)
     {
-        var s when s.Contains("2") => 2,
-        var s when s.Contains("3") => 3,
-        var s when s.Contains("4") => 4,
-        var s when s.Contains("5") => 5,
-        var s when s.Contains("6") => 6,
-        var s when s.Contains("7") => 7,
-        var s when s.Contains("chủ nhật") || s.Contains("cn") => 8,
-        _ => 9,
-    };
+        try
+        {
+            PortalRules.ValidatePeriodRange(periodRange, scheduleType);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ApiException(StatusCodes.Status400BadRequest, ex.Message);
+        }
+
+        var query = _db.Schedules
+            .AsNoTracking()
+            .Where(x => x.Semester == semester && x.ScheduleType == scheduleType);
+        if (excludeScheduleId.HasValue)
+        {
+            query = query.Where(x => x.Id != excludeScheduleId.Value);
+        }
+
+        var existingRows = await query.ToListAsync(ct);
+        var candDay = PortalRules.NormalizeDayOfWeekOrder(dayOfWeek);
+        var trimmedRoom = room.Trim();
+        var trimmedLecturer = lecturer.Trim();
+        var trimmedDay = dayOfWeek.Trim();
+        var checkLecturer = !PortalRules.IsGenericExamUnit(trimmedLecturer);
+
+        foreach (var ex in existingRows)
+        {
+            if (string.Equals(scheduleType, "exam", StringComparison.OrdinalIgnoreCase))
+            {
+                if (ex.ExamDate != examDate)
+                    continue;
+            }
+            else if (ex.ExamDate.HasValue && examDate.HasValue && ex.ExamDate.Value != examDate.Value)
+            {
+                continue;
+            }
+
+            var exDay = PortalRules.NormalizeDayOfWeekOrder(ex.DayOfWeek);
+            if (candDay != 9 && exDay != 9)
+            {
+                if (candDay != exDay)
+                    continue;
+            }
+            else if (!string.Equals(ex.DayOfWeek.Trim(), trimmedDay, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!PortalRules.PeriodRangesOverlap(periodRange, scheduleType, ex.PeriodRange, ex.ScheduleType))
+                continue;
+
+            if (string.Equals(ex.Room.Trim(), trimmedRoom, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ApiException(
+                    StatusCodes.Status409Conflict,
+                    $"Trùng phòng học {trimmedRoom} vào {trimmedDay} ({ex.PeriodRange}) trong học kỳ {semester}.");
+            }
+
+            if (checkLecturer
+                && !PortalRules.IsGenericExamUnit(ex.Lecturer)
+                && string.Equals(ex.Lecturer.Trim(), trimmedLecturer, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ApiException(
+                    StatusCodes.Status409Conflict,
+                    $"Trùng lịch giảng viên {trimmedLecturer} vào {trimmedDay} ({ex.PeriodRange}) trong học kỳ {semester}.");
+            }
+        }
+    }
 
     private static ScheduleItemDto ScheduleToDto(Schedule row, string courseCode, string courseName) =>
         new(
@@ -216,21 +283,31 @@ public sealed class PortalService
         return await BuildTranscriptAsync(student, ct);
     }
 
-    public async Task<List<ScheduleItemDto>> GetSchedulesAsync(int userId, CancellationToken ct = default)
+    public async Task<List<ScheduleItemDto>> GetSchedulesAsync(
+        int userId,
+        string? semester = null,
+        CancellationToken ct = default)
     {
         var student = await RequireStudentAsync(userId, ct);
         var courseMap = await _curriculumService.GetCoursesByIdMapAsync(student.ProgramId, ct);
 
-        var rows = await _db.Schedules
+        var query = _db.Schedules
             .AsNoTracking()
-            .Where(x => x.ProgramId == student.ProgramId)
-            .ToListAsync(ct);
+            .Where(x => x.ProgramId == student.ProgramId);
+
+        if (!string.IsNullOrWhiteSpace(semester))
+        {
+            var sem = semester.Trim();
+            query = query.Where(x => x.Semester == sem);
+        }
+
+        var rows = await query.ToListAsync(ct);
 
         return rows
             .Where(s => courseMap.ContainsKey(s.CourseId))
             .OrderByDescending(s => s.Semester)
             .ThenBy(s => s.ExamDate ?? DateOnly.MaxValue)
-            .ThenBy(s => DayOfWeekOrder(s.DayOfWeek))
+            .ThenBy(s => PortalRules.NormalizeDayOfWeekOrder(s.DayOfWeek))
             .Select(s => ScheduleToDto(s, courseMap[s.CourseId].Code, courseMap[s.CourseId].Name))
             .ToList();
     }
@@ -330,12 +407,15 @@ public sealed class PortalService
             .ToListAsync(ct);
 
         var inProgressSet = transcript.InProgressCodes.ToHashSet(StringComparer.Ordinal);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
         var upcomingSchedules = scheduleRows
             .Where(s => courseMap.ContainsKey(s.CourseId))
-            .OrderByDescending(s => inProgressSet.Contains(courseMap[s.CourseId].Code))
+            .OrderBy(s => PortalRules.IsPastExam(s.ScheduleType, s.ExamDate, today) ? 1 : 0)
             .ThenByDescending(s => s.Semester)
+            .ThenByDescending(s => inProgressSet.Contains(courseMap[s.CourseId].Code))
             .ThenBy(s => s.ExamDate ?? DateOnly.MaxValue)
-            .ThenBy(s => DayOfWeekOrder(s.DayOfWeek))
+            .ThenBy(s => PortalRules.NormalizeDayOfWeekOrder(s.DayOfWeek))
+            .ThenBy(s => s.Id)
             .Take(5)
             .Select(s => ScheduleToDto(s, courseMap[s.CourseId].Code, courseMap[s.CourseId].Name))
             .ToList();
@@ -625,16 +705,33 @@ public sealed class PortalService
             throw new ApiException(StatusCodes.Status400BadRequest, "Lịch thi bắt buộc phải có ngày thi (exam_date).");
         }
 
+        var semester = payload.Semester.Trim();
+        var dayOfWeek = payload.DayOfWeek.Trim();
+        var periodRange = payload.PeriodRange.Trim();
+        var room = payload.Room.Trim();
+        var lecturer = payload.Lecturer.Trim();
+
+        await EnsureScheduleValidAndNoConflictAsync(
+            semester,
+            payload.ScheduleType,
+            dayOfWeek,
+            periodRange,
+            room,
+            lecturer,
+            payload.ExamDate,
+            excludeScheduleId: null,
+            ct);
+
         var created = new Schedule
         {
             ProgramId = program.Id,
             CourseId = course.Id,
-            Semester = payload.Semester.Trim(),
+            Semester = semester,
             ScheduleType = payload.ScheduleType,
-            DayOfWeek = payload.DayOfWeek.Trim(),
-            PeriodRange = payload.PeriodRange.Trim(),
-            Room = payload.Room.Trim(),
-            Lecturer = payload.Lecturer.Trim(),
+            DayOfWeek = dayOfWeek,
+            PeriodRange = periodRange,
+            Room = room,
+            Lecturer = lecturer,
             ExamDate = payload.ExamDate,
         };
         _db.Schedules.Add(created);
@@ -654,12 +751,23 @@ public sealed class PortalService
         if (payload.PeriodRange is not null) schedule.PeriodRange = payload.PeriodRange.Trim();
         if (payload.Room is not null) schedule.Room = payload.Room.Trim();
         if (payload.Lecturer is not null) schedule.Lecturer = payload.Lecturer.Trim();
-        if (payload.ExamDate.HasValue) schedule.ExamDate = payload.ExamDate;
+        if (payload.HasExamDate) schedule.ExamDate = payload.ExamDate;
 
         if (schedule.ScheduleType == "exam" && !schedule.ExamDate.HasValue)
         {
             throw new ApiException(StatusCodes.Status400BadRequest, "Lịch thi bắt buộc phải có ngày thi (exam_date).");
         }
+
+        await EnsureScheduleValidAndNoConflictAsync(
+            schedule.Semester,
+            schedule.ScheduleType,
+            schedule.DayOfWeek,
+            schedule.PeriodRange,
+            schedule.Room,
+            schedule.Lecturer,
+            schedule.ExamDate,
+            excludeScheduleId: schedule.Id,
+            ct);
 
         await _db.SaveChangesAsync(ct);
         var course = await _curriculumService.GetCourseByIdAsync(schedule.CourseId, ct);
