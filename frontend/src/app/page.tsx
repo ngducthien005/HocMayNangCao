@@ -199,7 +199,7 @@ export default function DashboardPage() {
             {data.in_progress_count} môn
           </p>
           <p className="mt-1 text-xs text-[#475569]">
-            Học kỳ hiện tại (2025-1)
+            Học kỳ hiện tại (HK2 2026-2027)
           </p>
         </div>
 

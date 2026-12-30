@@ -297,7 +297,10 @@ export default function PortalShell({
                   aria-hidden="true"
                 />
                 <input
+                  id="global-ai-search"
+                  name="q"
                   type="text"
+                  aria-label="Hỏi nhanh Trợ lý AI"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Hỏi nhanh quy chế, học bổng, IT1020 (Enter)..."

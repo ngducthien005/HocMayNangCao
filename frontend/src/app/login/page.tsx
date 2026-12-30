@@ -142,7 +142,9 @@ export default function LoginPage() {
                 />
                 <input
                   id="username"
+                  name="username"
                   type="text"
+                  autoComplete="username"
                   required
                   placeholder="Nhập mã sinh viên hoặc tên đăng nhập"
                   value={username}
@@ -166,7 +168,9 @@ export default function LoginPage() {
                 />
                 <input
                   id="password"
+                  name="password"
                   type="password"
+                  autoComplete="current-password"
                   required
                   placeholder="Nhập mật khẩu"
                   value={password}
