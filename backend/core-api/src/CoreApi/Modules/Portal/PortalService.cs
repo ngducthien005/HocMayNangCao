@@ -606,6 +606,11 @@ public sealed class PortalService
         return GradeToDto(created, course.Code, course.Name, course.Credits);
     }
 
+    /// <summary>
+    /// Cập nhật điểm học phần. Hỗ trợ cập nhật từng phần: nếu không gửi <c>process_score</c>
+    /// hoặc <c>final_score</c> thì giữ nguyên giá trị cũ; gửi tường minh <c>null</c> để xóa điểm
+    /// (ví dụ xóa <c>final_score</c> về trạng thái <c>in_progress</c>).
+    /// </summary>
     public async Task<GradeItemDto> UpdateGradeAdminAsync(int gradeId, AdminUpdateGradeRequest payload, CancellationToken ct = default)
     {
         var grade = await _db.EnrollmentsGrades.FirstOrDefaultAsync(x => x.Id == gradeId, ct)
@@ -883,5 +888,14 @@ public sealed class PortalService
             ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy hồ sơ sinh viên.");
 
         return TuitionToAdminDto(tuition, student);
+    }
+
+    public async Task DeleteTuitionAdminAsync(int tuitionId, CancellationToken ct = default)
+    {
+        var tuition = await _db.Tuitions.FirstOrDefaultAsync(x => x.Id == tuitionId, ct)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy khoản học phí.");
+
+        _db.Tuitions.Remove(tuition);
+        await _db.SaveChangesAsync(ct);
     }
 }

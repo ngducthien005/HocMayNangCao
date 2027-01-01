@@ -365,17 +365,31 @@ JOIN students s ON s.student_code = g.student_code
 JOIN courses c ON c.code = g.code AND c.program_id = s.program_id
 ON CONFLICT DO NOTHING;
 
--- Thời khóa biểu & Lịch thi học kỳ 2025-1
+-- Thời khóa biểu & Lịch thi học kỳ 2025-1 (đồng bộ chuẩn 15 tiết với frontend/src/lib/scheduleUtils.ts)
 INSERT INTO schedules (program_id, course_id, semester, schedule_type, day_of_week, period_range, room, lecturer, exam_date)
 SELECT p.id, c.id, s.semester, s.stype, s.dow, s.per, s.room, s.lec, s.edate
 FROM (VALUES
-  ('CNTT-K66', '478802', '2025-1', 'class', 'Thứ 2', 'Tiết 1-3 (06:45-09:15)', 'H1-302', 'ThS. Phạm Quang Minh', NULL::date),
-  ('CNTT-K66', '538803', '2025-1', 'class', 'Thứ 4', 'Tiết 4-6 (09:25-11:55)', 'H1-405', 'TS. Nguyễn Thu Hà', NULL::date),
-  ('CNTT-K66', '478803', '2025-1', 'class', 'Thứ 5', 'Tiết 7-9 (12:30-15:00)', 'H2-102', 'ThS. Đỗ Văn Long', NULL::date),
-  ('CNTT-K66', '468804', '2025-1', 'exam', 'Thứ 6', 'Ca 1 (07:30-09:00)', 'H2-204', 'Phòng Khảo thí', DATE '2026-01-16'),
-  ('CNTT-K66', '478803', '2025-1', 'exam', 'Thứ 3', 'Ca 2 (09:30-11:00)', 'H2-301', 'Phòng Khảo thí', DATE '2026-01-20'),
-  ('CNTT-K67', '468802', '2025-1', 'class', 'Thứ 3', 'Tiết 1-3 (06:45-09:15)', 'H1-204', 'ThS. Phạm Quang Minh', NULL::date),
-  ('CNTT-K67', '608804', '2025-1', 'class', 'Thứ 6', 'Tiết 4-6 (09:25-11:55)', 'H1-306', 'TS. Trần Văn Hùng', NULL::date)
+  -- CNTT-K66: đủ các khung Sáng / Chiều / Tối (Tiết 1–15) & lịch thi
+  ('CNTT-K66', '478802', '2025-1', 'class', 'Thứ 2', 'Tiết 1 - 3 (06:30 - 09:10)', 'H1-302', 'ThS. Phạm Quang Minh', NULL::date),
+  ('CNTT-K66', '538803', '2025-1', 'class', 'Thứ 4', 'Tiết 4 - 6 (09:20 - 12:00)', 'H1-405', 'TS. Nguyễn Thu Hà', NULL::date),
+  ('CNTT-K66', '478803', '2025-1', 'class', 'Thứ 5', 'Tiết 7 - 9 (12:30 - 15:10)', 'H2-102', 'ThS. Đỗ Văn Long', NULL::date),
+  ('CNTT-K66', '468804', '2025-1', 'class', 'Thứ 6', 'Tiết 10 - 12 (15:20 - 18:00)', 'H2-204', 'TS. Trần Văn Hùng', NULL::date),
+  ('CNTT-K66', '608806', '2025-1', 'class', 'Thứ 3', 'Tiết 13 - 15 (18:15 - 20:55)', 'H1-306', 'Nguyễn Đình Quý', NULL::date),
+  ('CNTT-K66', '468804', '2025-1', 'exam', 'Thứ 6', 'Ca 1 (07:30 - 09:00)', 'H2-204', 'Phòng Khảo thí', DATE '2026-01-16'),
+  ('CNTT-K66', '478803', '2025-1', 'exam', 'Thứ 3', 'Ca 2 (09:30 - 11:00)', 'H2-301', 'Phòng Khảo thí', DATE '2026-01-20'),
+  -- CNTT-K67: lịch học & lịch thi mẫu
+  ('CNTT-K67', '468802', '2025-1', 'class', 'Thứ 3', 'Tiết 1 - 3 (06:30 - 09:10)', 'H1-204', 'ThS. Phạm Quang Minh', NULL::date),
+  ('CNTT-K67', '608804', '2025-1', 'class', 'Thứ 6', 'Tiết 4 - 6 (09:20 - 12:00)', 'H1-306', 'TS. Trần Văn Hùng', NULL::date),
+  ('CNTT-K67', '468802', '2025-1', 'exam', 'Thứ 4', 'Ca 3 (13:00 - 14:30)', 'H2-102', 'Phòng Khảo thí', DATE '2026-01-21'),
+  ('CNTT-K67', '608804', '2025-1', 'exam', 'Thứ 5', 'Ca 4 (15:00 - 16:30)', 'H2-204', 'Phòng Khảo thí', DATE '2026-01-22'),
+  -- CNTT-K68: lịch học & lịch thi mẫu (demo đa khóa)
+  ('CNTT-K68', '538801', '2025-1', 'class', 'Thứ 2', 'Tiết 7 - 9 (12:30 - 15:10)', 'H1-205', 'Hoàng Đăng Hải', NULL::date),
+  ('CNTT-K68', '398801', '2025-1', 'class', 'Thứ 5', 'Tiết 10 - 12 (15:20 - 18:00)', 'H1-405', 'Nguyễn Hà Dương', NULL::date),
+  ('CNTT-K68', '538801', '2025-1', 'exam', 'Thứ 2', 'Ca 1 (07:30 - 09:00)', 'H2-301', 'Phòng Khảo thí', DATE '2026-01-19'),
+  -- CNTT-K69: lịch học & lịch thi mẫu (demo đa khóa, có ca tối)
+  ('CNTT-K69', '258811', '2025-1', 'class', 'Thứ 4', 'Tiết 1 - 3 (06:30 - 09:10)', 'H3.23', 'Nguyễn Hà Dương', NULL::date),
+  ('CNTT-K69', '538801', '2025-1', 'class', 'Thứ 6', 'Tiết 13 - 15 (18:15 - 20:55)', 'PM-A1', 'Hoàng Đăng Hải', NULL::date),
+  ('CNTT-K69', '258811', '2025-1', 'exam', 'Thứ 7', 'Ca 5 (18:15 - 19:45)', 'H3.41', 'Phòng Khảo thí', DATE '2026-01-24')
 ) AS s(program_code, code, semester, stype, dow, per, room, lec, edate)
 JOIN programs p ON p.code = s.program_code
 JOIN courses c ON c.program_id = p.id AND c.code = s.code

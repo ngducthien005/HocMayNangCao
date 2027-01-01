@@ -140,6 +140,9 @@ public sealed class PortalController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, created);
     }
 
+    /// <summary>
+    /// Cập nhật điểm học phần (hỗ trợ cập nhật từng phần: bỏ qua trường để giữ nguyên giá trị cũ, truyền null để xóa điểm).
+    /// </summary>
     [HttpPatch("admin/grades/{gradeId:int}")]
     [Authorize(Roles = Roles.Admin)]
     public async Task<ActionResult<GradeItemDto>> UpdateGradeAdmin(int gradeId, [FromBody] AdminUpdateGradeRequest payload, CancellationToken ct)
@@ -213,5 +216,13 @@ public sealed class PortalController : ControllerBase
     public async Task<ActionResult<AdminTuitionDto>> UpdateTuitionAdmin(int tuitionId, [FromBody] AdminUpdateTuitionRequest payload, CancellationToken ct)
     {
         return Ok(await _service.UpdateTuitionAdminAsync(tuitionId, payload, ct));
+    }
+
+    [HttpDelete("admin/tuitions/{tuitionId:int}")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> DeleteTuitionAdmin(int tuitionId, CancellationToken ct)
+    {
+        await _service.DeleteTuitionAdminAsync(tuitionId, ct);
+        return NoContent();
     }
 }
