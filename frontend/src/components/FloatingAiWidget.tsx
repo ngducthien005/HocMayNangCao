@@ -158,14 +158,9 @@ function FloatingAiWidgetInner() {
 
   const modeBadge = offlineMode
     ? { label: "Demo cục bộ", cls: "bg-amber-400/20 text-amber-100" }
-    : providerStatus?.mode === "gemini"
-      ? {
-          label: `${providerStatus.model} · SSE`,
-          cls: "bg-emerald-400/20 text-emerald-100",
-        }
-      : providerStatus?.mode === "missing_key"
-        ? { label: "Thiếu API Key", cls: "bg-red-400/25 text-red-100" }
-        : { label: "Mock RAG", cls: "bg-white/15 text-slate-200" };
+    : providerStatus?.mode === "missing_key"
+      ? { label: "Thiếu API Key", cls: "bg-red-400/25 text-red-100" }
+      : null;
 
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
@@ -203,9 +198,11 @@ function FloatingAiWidgetInner() {
                     />
                     Ẩn danh PII
                   </span>
-                  <span className={`rounded px-1.5 py-0.5 font-medium ${modeBadge.cls}`}>
-                    {modeBadge.label}
-                  </span>
+                  {modeBadge && (
+                    <span className={`rounded px-1.5 py-0.5 font-medium ${modeBadge.cls}`}>
+                      {modeBadge.label}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -223,7 +220,7 @@ function FloatingAiWidgetInner() {
               <button
                 type="button"
                 onClick={() => void clearConversation()}
-                title="Xóa phiên hội thoại hiện tại (FR4)"
+                title="Xóa phiên hội thoại hiện tại"
                 aria-label="Xóa phiên hội thoại hiện tại"
                 className="rounded-lg p-1.5 text-slate-200 transition-colors duration-150 hover:bg-white/15 hover:text-white"
               >

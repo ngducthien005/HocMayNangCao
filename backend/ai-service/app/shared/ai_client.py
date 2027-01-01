@@ -22,7 +22,7 @@ AgentStreamEvent = tuple[str, str]
 
 
 def normalize_gemini_model(model: str) -> str:
-    cleaned = (model or "").strip() or "gemini-helium"
+    cleaned = (model or "").strip() or "gemini-3.5-flash-lite"
     if any(cleaned.startswith(prefix) for prefix in _LEGACY_GENERATION_PREFIXES):
         logger.warning("Model '%s' đã deprecated, tự động chuyển sang 'gemini-helium'.", cleaned)
         return "gemini-helium"
@@ -134,7 +134,7 @@ class MockAIClient:
                 return (
                     f"{history_hint}Dựa trên tài liệu quy chế lưu trong cơ sở dữ liệu hệ thống:\n"
                     f"• {joined}\n\n"
-                    "(Đang chạy chế độ Mock offline — cấu hình `AI_PROVIDER=gemini` và `GEMINI_API_KEY` để tổng hợp bằng Gemini Helium.)"
+                    "(Đang chạy chế độ Mock offline — cấu hình `AI_PROVIDER=gemini` và `GEMINI_API_KEY` để tổng hợp bằng Gemini 3.5 Flash-Lite.)"
                 )
         return f"{history_hint}Tổng hợp theo dữ liệu hệ thống:\n\n{user_prompt[:500]}"
 
@@ -320,17 +320,16 @@ class GeminiAIClient:
         assert last_exc is not None
         raise self._translate_gemini_error(last_exc) from last_exc
 
-    async def generate_with_tools(
+    async def _complete_from_steps(
         self,
         system_prompt: str,
-        user_prompt: str,
-        tools: list[dict[str, Any]],
+        steps: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None,
         tool_executor: ToolExecutor,
-        history: Sequence[ConversationTurn] | None = None,
+        max_rounds: int = 3,
     ) -> tuple[str, list[str]]:
-        steps = self._build_steps_list(user_prompt, history)
         used_tools: list[str] = []
-        for _ in range(3):
+        for _ in range(max_rounds):
             interaction = await self._create_interaction_with_fallback(
                 system_prompt=system_prompt,
                 interaction_input=steps,
@@ -368,6 +367,19 @@ class GeminiAIClient:
         text = (getattr(final_interaction, "output_text", None) or "").strip()
         return (text or "Không nhận được phản hồi văn bản từ mô hình Gemini."), used_tools
 
+    async def generate_with_tools(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list[dict[str, Any]],
+        tool_executor: ToolExecutor,
+        history: Sequence[ConversationTurn] | None = None,
+    ) -> tuple[str, list[str]]:
+        steps = self._build_steps_list(user_prompt, history)
+        return await self._complete_from_steps(
+            system_prompt, steps, tools, tool_executor, max_rounds=3
+        )
+
     async def stream_generate_with_tools(
         self,
         system_prompt: str,
@@ -377,46 +389,38 @@ class GeminiAIClient:
         history: Sequence[ConversationTurn] | None = None,
     ) -> AsyncIterator[AgentStreamEvent]:
         steps = self._build_steps_list(user_prompt, history)
-        # Vòng 1..2: kiểm tra xem Gemini có cần gọi tool dữ liệu cá nhân / quy chế bổ sung không
-        for round_idx in range(2):
-            interaction = await self._create_interaction_with_fallback(
-                system_prompt=system_prompt,
-                interaction_input=steps,
-                tools=tools,
-                stream=False,
-            )
-            resp_steps = list(getattr(interaction, "steps", None) or [])
-            fcalls = [s for s in resp_steps if getattr(s, "type", None) == "function_call"]
-            if not fcalls:
-                text = (getattr(interaction, "output_text", None) or "").strip()
-                if not text:
-                    yield ("token", "Không nhận được phản hồi văn bản từ mô hình Gemini.")
-                    return
-                # Nếu vòng 1 không cần gọi tool, phát luồng từ phản hồi đã có ngay để tránh gọi LLM lần 2
-                if round_idx == 0:
-                    chunk_size = 18
-                    for i in range(0, len(text), chunk_size):
-                        yield ("token", text[i : i + chunk_size])
-                    return
-                yield ("token", text)
+        interaction = await self._create_interaction_with_fallback(
+            system_prompt=system_prompt,
+            interaction_input=steps,
+            tools=tools,
+            stream=False,
+        )
+        resp_steps = list(getattr(interaction, "steps", None) or [])
+        fcalls = [s for s in resp_steps if getattr(s, "type", None) == "function_call"]
+        if not fcalls:
+            text = (getattr(interaction, "output_text", None) or "").strip()
+            if not text:
+                yield ("token", "Không nhận được phản hồi văn bản từ mô hình Gemini.")
                 return
+            chunk_size = 18
+            for i in range(0, len(text), chunk_size):
+                yield ("token", text[i : i + chunk_size])
+            return
 
-            steps.extend(s.model_dump(exclude_none=True) for s in resp_steps)
-            for fc in fcalls:
-                t_name = str(fc.name)
-                yield ("tool", t_name)
-                args = dict(fc.arguments or {}) if isinstance(fc.arguments, dict) else {}
-                tool_out = await tool_executor(t_name, args)
-                steps.append(
-                    {
-                        "type": "function_result",
-                        "call_id": str(fc.id),
-                        "name": t_name,
-                        "result": tool_out,
-                    }
-                )
-            # Sau khi đã chạy xong loạt tool đầu tiên, chuyển thẳng sang stream tổng hợp câu trả lời
-            break
+        steps.extend(s.model_dump(exclude_none=True) for s in resp_steps)
+        for fc in fcalls:
+            t_name = str(fc.name)
+            yield ("tool", t_name)
+            args = dict(fc.arguments or {}) if isinstance(fc.arguments, dict) else {}
+            tool_out = await tool_executor(t_name, args)
+            steps.append(
+                {
+                    "type": "function_result",
+                    "call_id": str(fc.id),
+                    "name": t_name,
+                    "result": tool_out,
+                }
+            )
 
         try:
             stream = await self._create_interaction_with_fallback(
@@ -435,13 +439,9 @@ class GeminiAIClient:
                             yielded = True
                             yield ("token", piece)
             if not yielded:
-                # Dự phòng trường hợp hiếm model yêu cầu thêm 1 vòng tool nữa khi đang stream
-                fallback_text, extra_tools = await self.generate_with_tools(
-                    system_prompt,
-                    "Hãy tổng hợp câu trả lời cuối cùng dựa trên kết quả công cụ ở trên.",
-                    tools=[],
-                    tool_executor=tool_executor,
-                    history=None,
+                # Giữ nguyên toàn bộ steps đã tích lũy khi model cần thêm vòng tool lúc stream
+                fallback_text, extra_tools = await self._complete_from_steps(
+                    system_prompt, steps, tools, tool_executor, max_rounds=2
                 )
                 for et in extra_tools:
                     yield ("tool", et)

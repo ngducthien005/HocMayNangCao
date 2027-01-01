@@ -430,6 +430,18 @@ public sealed class CoreApiIntegrationTests
         });
         Assert.Equal(HttpStatusCode.OK, restoreGrade.StatusCode);
 
+        // PATCH bỏ trống process_score phải giữ nguyên 9.0 và tính đúng total_score_10 = 8.7
+        var partialPatchGrade = await client.PatchAsJsonAsync($"/api/v1/portal/admin/grades/{createdGradeId}", new
+        {
+            final_score = 8.5m,
+        });
+        Assert.Equal(HttpStatusCode.OK, partialPatchGrade.StatusCode);
+        using (var ppDoc = JsonDocument.Parse(await partialPatchGrade.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(9.0, ppDoc.RootElement.GetProperty("process_score").GetDouble());
+            Assert.Equal(8.7, ppDoc.RootElement.GetProperty("total_score_10").GetDouble());
+        }
+
         // Lịch thi bắt buộc exam_date
         var badExam = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
         {
@@ -785,9 +797,381 @@ public sealed class CoreApiIntegrationTests
         Assert.Equal(1, scDoc.RootElement.GetArrayLength());
         Assert.Equal("538801", scDoc.RootElement[0].GetProperty("course_code").GetString());
 
-        // Gỡ tiên quyết CNTT-K67
+        // Gỡ tiên quyết CNTT-K67 khi truyền program_code
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
         var rmEdge = await client.DeleteAsync("/api/v1/curriculum/prerequisites?program_code=CNTT-K67&course_code=607781&prerequisite_code=538801");
         Assert.Equal(HttpStatusCode.NoContent, rmEdge.StatusCode);
+
+        // T6: Gỡ tiên quyết khi KHÔNG truyền program_code chỉ khớp cặp môn cùng ProgramId
+        var reAddEdge = await client.PostAsJsonAsync("/api/v1/curriculum/prerequisites", new
+        {
+            program_code = "CNTT-K67",
+            course_code = "607781",
+            prerequisite_code = "538801",
+        });
+        Assert.Equal(HttpStatusCode.Created, reAddEdge.StatusCode);
+
+        var rmNoProg = await client.DeleteAsync("/api/v1/curriculum/prerequisites?course_code=607781&prerequisite_code=538801");
+        Assert.Equal(HttpStatusCode.NoContent, rmNoProg.StatusCode);
+        var rmNoProgAgain = await client.DeleteAsync("/api/v1/curriculum/prerequisites?course_code=607781&prerequisite_code=538801");
+        Assert.Equal(HttpStatusCode.NotFound, rmNoProgAgain.StatusCode);
+    }
+
+    [Fact]
+    public async Task Portal_AdminSchedulesValidationConflicts_AndStudentSemesterFilterDashboard_Work()
+    {
+        using var factory = new CoreApiFactory();
+        var client = factory.CreateClient();
+
+        var adminToken = await LoginAsync(client, "admin", "password123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        // 1. Validate period_range sai định dạng / vượt quá 15 tiết hoặc ca thi > 5 -> 400
+        var badClassPeriod = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1010",
+            semester = "2025-2",
+            schedule_type = "class",
+            day_of_week = "Thứ 2",
+            period_range = "Tiết 20-25",
+            room = "H1-302",
+            lecturer = "ThS. Phạm Quang Minh",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badClassPeriod.StatusCode);
+
+        var badExamShift = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1010",
+            semester = "2025-2",
+            schedule_type = "exam",
+            day_of_week = "Thứ 6",
+            period_range = "Ca 6",
+            room = "H2-204",
+            lecturer = "Phòng Khảo thí",
+            exam_date = "2099-01-20",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badExamShift.StatusCode);
+
+        // 2. Tạo lịch học ca tối (Tiết 13 - 15) hợp lệ -> 201
+        var eveningCreate = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1010",
+            semester = "2025-2",
+            schedule_type = "class",
+            day_of_week = "Thứ 2",
+            period_range = "Tiết 13 - 15 (18:15 - 20:55)",
+            room = "H1-302",
+            lecturer = "ThS. Phạm Quang Minh",
+        });
+        Assert.Equal(HttpStatusCode.Created, eveningCreate.StatusCode);
+        var eveningId = JsonDocument.Parse(await eveningCreate.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+
+        // 3. Trùng phòng (khác giảng viên, tiết giao nhau) -> 409
+        var roomConflict = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1020",
+            semester = "2025-2",
+            schedule_type = "class",
+            day_of_week = "Thứ 2",
+            period_range = "Tiết 14 - 15",
+            room = "H1-302",
+            lecturer = "TS. Nguyễn Thu Hà",
+        });
+        Assert.Equal(HttpStatusCode.Conflict, roomConflict.StatusCode);
+
+        // 4. Trùng giảng viên (khác phòng, tiết giao nhau) -> 409
+        var lecturerConflict = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1020",
+            semester = "2025-2",
+            schedule_type = "class",
+            day_of_week = "Thứ 2",
+            period_range = "Tiết 13 - 14",
+            room = "H1-405",
+            lecturer = "ThS. Phạm Quang Minh",
+        });
+        Assert.Equal(HttpStatusCode.Conflict, lecturerConflict.StatusCode);
+
+        // 5. Không trùng tiết (cùng phòng & GV nhưng Tiết 1 - 3) -> 201
+        var morningCreate = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1020",
+            semester = "2025-2",
+            schedule_type = "class",
+            day_of_week = "Thứ 2",
+            period_range = "Tiết 1 - 3",
+            room = "H1-302",
+            lecturer = "ThS. Phạm Quang Minh",
+        });
+        Assert.Equal(HttpStatusCode.Created, morningCreate.StatusCode);
+        var morningId = JsonDocument.Parse(await morningCreate.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+
+        // 6. Lịch kỳ cũ 2025-1 -> 201
+        var oldSemCreate = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1010",
+            semester = "2025-1",
+            schedule_type = "class",
+            day_of_week = "Thứ 3",
+            period_range = "Tiết 4 - 6",
+            room = "H1-302",
+            lecturer = "TS. Nguyễn Thu Hà",
+        });
+        Assert.Equal(HttpStatusCode.Created, oldSemCreate.StatusCode);
+
+        // 7. Lịch thi quá khứ & tương lai (cùng "Phòng Khảo thí" khác phòng vẫn OK, trùng phòng thì 409)
+        var pastExam = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1010",
+            semester = "2025-2",
+            schedule_type = "exam",
+            day_of_week = "Thứ 4",
+            period_range = "Ca 1",
+            room = "H2-204",
+            lecturer = "Phòng Khảo thí",
+            exam_date = "2024-01-10",
+        });
+        Assert.Equal(HttpStatusCode.Created, pastExam.StatusCode);
+
+        var futureExam1 = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1010",
+            semester = "2025-2",
+            schedule_type = "exam",
+            day_of_week = "Thứ 3",
+            period_range = "Ca 2",
+            room = "H2-204",
+            lecturer = "Phòng Khảo thí",
+            exam_date = "2099-01-20",
+        });
+        Assert.Equal(HttpStatusCode.Created, futureExam1.StatusCode);
+
+        var futureExamDiffRoom = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1020",
+            semester = "2025-2",
+            schedule_type = "exam",
+            day_of_week = "Thứ 3",
+            period_range = "Ca 2",
+            room = "H2-301",
+            lecturer = "Phòng Khảo thí",
+            exam_date = "2099-01-20",
+        });
+        Assert.Equal(HttpStatusCode.Created, futureExamDiffRoom.StatusCode);
+
+        var futureExamSameRoom = await client.PostAsJsonAsync("/api/v1/portal/admin/schedules", new
+        {
+            program_code = "CNTT-K66",
+            course_code = "IT1020",
+            semester = "2025-2",
+            schedule_type = "exam",
+            day_of_week = "Thứ 3",
+            period_range = "Ca 2",
+            room = "H2-204",
+            lecturer = "Phòng Khảo thí",
+            exam_date = "2099-01-20",
+        });
+        Assert.Equal(HttpStatusCode.Conflict, futureExamSameRoom.StatusCode);
+
+        // 8. PATCH schedules: hợp lệ, đổi sang exam thiếu exam_date (400), trùng phòng (409), xóa exam_date về null
+        var patchOk = await client.PatchAsJsonAsync($"/api/v1/portal/admin/schedules/{morningId}", new
+        {
+            room = "H1-205",
+            period_range = "Tiết 4 - 6",
+        });
+        Assert.Equal(HttpStatusCode.OK, patchOk.StatusCode);
+
+        var patchExamNoDate = await client.PatchAsJsonAsync($"/api/v1/portal/admin/schedules/{morningId}", new
+        {
+            schedule_type = "exam",
+            period_range = "Ca 3",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, patchExamNoDate.StatusCode);
+
+        var patchConflict = await client.PatchAsJsonAsync($"/api/v1/portal/admin/schedules/{morningId}", new
+        {
+            room = "H1-302",
+            period_range = "Tiết 13 - 14",
+        });
+        Assert.Equal(HttpStatusCode.Conflict, patchConflict.StatusCode);
+
+        var patchSetExam = await client.PatchAsJsonAsync($"/api/v1/portal/admin/schedules/{morningId}", new
+        {
+            schedule_type = "exam",
+            period_range = "Ca 3",
+            exam_date = "2099-02-01",
+        });
+        Assert.Equal(HttpStatusCode.OK, patchSetExam.StatusCode);
+
+        var patchClearDate = await client.PatchAsJsonAsync($"/api/v1/portal/admin/schedules/{morningId}", new
+        {
+            schedule_type = "class",
+            period_range = "Tiết 4 - 6",
+            exam_date = (string?)null,
+        });
+        Assert.Equal(HttpStatusCode.OK, patchClearDate.StatusCode);
+        using (var clearDoc = JsonDocument.Parse(await patchClearDate.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(JsonValueKind.Null, clearDoc.RootElement.GetProperty("exam_date").ValueKind);
+        }
+
+        // 9. Student: lọc ?semester=, không truyền lấy tất cả, dashboard ưu tiên kỳ mới & lịch thi >= hôm nay
+        var svToken = await LoginAsync(client, "21010001", "password123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", svToken);
+
+        using (var allSch = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/schedules")).Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(6, allSch.RootElement.GetArrayLength());
+        }
+
+        using (var semSch = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/schedules?semester=2025-2")).Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(5, semSch.RootElement.GetArrayLength());
+            Assert.All(semSch.RootElement.EnumerateArray(), item =>
+                Assert.Equal("2025-2", item.GetProperty("semester").GetString()));
+        }
+
+        using (var dashDoc = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/dashboard")).Content.ReadAsStringAsync()))
+        {
+            var upcoming = dashDoc.RootElement.GetProperty("upcoming_schedules").EnumerateArray().ToList();
+            Assert.Equal(5, upcoming.Count);
+            Assert.All(upcoming.Take(4), item => Assert.Equal("2025-2", item.GetProperty("semester").GetString()));
+            Assert.All(upcoming.Take(2), item => Assert.Equal("2099-01-20", item.GetProperty("exam_date").GetString()));
+            Assert.Equal("2025-1", upcoming[4].GetProperty("semester").GetString());
+            Assert.DoesNotContain(upcoming, item =>
+                item.GetProperty("exam_date").ValueKind == JsonValueKind.String
+                && item.GetProperty("exam_date").GetString() == "2024-01-10");
+        }
+
+        // 10. DELETE schedules & xóa lại trả 404
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/portal/admin/schedules/{eveningId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/v1/portal/admin/schedules/{eveningId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Portal_TuitionsAdminAndStudent_AdminTranscript_AndAdminUpdateStudentProfile_Work()
+    {
+        using var factory = new CoreApiFactory();
+        var client = factory.CreateClient();
+
+        var adminToken = await LoginAsync(client, "admin", "password123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        // 1. Tạo SV thứ hai để kiểm tra cách ly học phí & PATCH đầy đủ hồ sơ SV
+        var stCreate = await client.PostAsJsonAsync("/api/v1/portal/admin/students", new
+        {
+            student_code = "22010888",
+            full_name = "Trần Văn Học Phí",
+            class_name = "67IT1",
+            cohort = "K67",
+            program_code = "CNTT-K66",
+            password = "password123",
+        });
+        Assert.Equal(HttpStatusCode.Created, stCreate.StatusCode);
+        var stId = JsonDocument.Parse(await stCreate.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+
+        var tuCreate = await client.PostAsJsonAsync("/api/v1/portal/admin/tuitions", new
+        {
+            student_code = "22010888",
+            semester = "2025-2",
+            amount_due = 8000000,
+            amount_paid = 3000000,
+        });
+        Assert.Equal(HttpStatusCode.Created, tuCreate.StatusCode);
+        var tuId = JsonDocument.Parse(await tuCreate.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+
+        // 2. GET /api/v1/portal/admin/tuitions (không lọc & có lọc)
+        using (var allTui = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/admin/tuitions")).Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(2, allTui.RootElement.GetArrayLength());
+        }
+        using (var filteredTui = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/admin/tuitions?student_code=22010888&semester=2025-2&status=partial")).Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(1, filteredTui.RootElement.GetArrayLength());
+            Assert.Equal("partial", filteredTui.RootElement[0].GetProperty("status").GetString());
+        }
+
+        // 3. PATCH /api/v1/portal/admin/tuitions/{id}: âm -> 422, partial -> paid
+        var badTuiPatch = await client.PatchAsJsonAsync($"/api/v1/portal/admin/tuitions/{tuId}", new
+        {
+            amount_paid = -100,
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, badTuiPatch.StatusCode);
+
+        var okTuiPatch = await client.PatchAsJsonAsync($"/api/v1/portal/admin/tuitions/{tuId}", new
+        {
+            amount_paid = 8000000,
+        });
+        Assert.Equal(HttpStatusCode.OK, okTuiPatch.StatusCode);
+        using (var paidDoc = JsonDocument.Parse(await okTuiPatch.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("paid", paidDoc.RootElement.GetProperty("status").GetString());
+        }
+
+        // 4. PATCH /api/v1/portal/admin/students/{id} (các trường ngoài program_code)
+        var patchSt = await client.PatchAsJsonAsync($"/api/v1/portal/admin/students/{stId}", new
+        {
+            full_name = "Trần Văn Đã Sửa",
+            class_name = "67IT3",
+            cohort = "K67-CLC",
+            email = "22010888@st.huce.edu.vn",
+            phone = "0987654321",
+            advisor_name = "TS. Nguyễn Thu Hà",
+            bank_account_masked = "BIDV **** 1122",
+        });
+        Assert.Equal(HttpStatusCode.OK, patchSt.StatusCode);
+
+        // 5. GET /api/v1/portal/admin/students/{studentCode}/transcript đối chiếu với SV
+        using var adminTrDoc = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/admin/students/21010001/transcript")).Content.ReadAsStringAsync());
+
+        var sv1Token = await LoginAsync(client, "21010001", "password123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sv1Token);
+        using var sv1TrDoc = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/transcript")).Content.ReadAsStringAsync());
+        Assert.Equal(sv1TrDoc.RootElement.GetProperty("cpa").GetDouble(), adminTrDoc.RootElement.GetProperty("cpa").GetDouble());
+        Assert.Equal(sv1TrDoc.RootElement.GetProperty("earned_credits").GetInt32(), adminTrDoc.RootElement.GetProperty("earned_credits").GetInt32());
+        Assert.Equal(
+            sv1TrDoc.RootElement.GetProperty("passed_codes").GetArrayLength(),
+            adminTrDoc.RootElement.GetProperty("passed_codes").GetArrayLength());
+        Assert.Equal(
+            sv1TrDoc.RootElement.GetProperty("grades").GetArrayLength(),
+            adminTrDoc.RootElement.GetProperty("grades").GetArrayLength());
+
+        // 6. Cách ly GET /api/v1/portal/tuitions theo từng sinh viên
+        using (var sv1Tui = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/tuitions")).Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(1, sv1Tui.RootElement.GetArrayLength());
+            Assert.Equal("2025-1", sv1Tui.RootElement[0].GetProperty("semester").GetString());
+        }
+
+        var sv2Token = await LoginAsync(client, "22010888", "password123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sv2Token);
+        using (var sv2Tui = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/tuitions")).Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(1, sv2Tui.RootElement.GetArrayLength());
+            Assert.Equal("2025-2", sv2Tui.RootElement[0].GetProperty("semester").GetString());
+            Assert.Equal("paid", sv2Tui.RootElement[0].GetProperty("status").GetString());
+        }
+
+        using (var sv2Profile = JsonDocument.Parse(await (await client.GetAsync("/api/v1/portal/profile")).Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("Trần Văn Đã Sửa", sv2Profile.RootElement.GetProperty("full_name").GetString());
+            Assert.Equal("67IT3", sv2Profile.RootElement.GetProperty("class_name").GetString());
+            Assert.Equal("K67-CLC", sv2Profile.RootElement.GetProperty("cohort").GetString());
+            Assert.Equal("22010888@st.huce.edu.vn", sv2Profile.RootElement.GetProperty("email").GetString());
+            Assert.Equal("0987654321", sv2Profile.RootElement.GetProperty("phone").GetString());
+            Assert.Equal("TS. Nguyễn Thu Hà", sv2Profile.RootElement.GetProperty("advisor_name").GetString());
+            Assert.Equal("BIDV **** 1122", sv2Profile.RootElement.GetProperty("bank_account_masked").GetString());
+        }
     }
 }

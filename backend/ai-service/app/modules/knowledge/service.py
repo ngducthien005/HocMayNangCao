@@ -1,5 +1,6 @@
 import asyncio
 from io import BytesIO
+import logging
 import re
 from fastapi import HTTPException, UploadFile
 from sqlalchemy import select
@@ -10,6 +11,7 @@ from app.modules.knowledge.repository import KnowledgeRepository
 from app.modules.knowledge.schemas import DocumentDTO, RetrievedChunkDTO
 from app.shared.ai_client import get_ai_client
 
+logger = logging.getLogger("student_portal_ai.knowledge")
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
 
 
@@ -179,20 +181,22 @@ class KnowledgeService:
                 detail="Không trích xuất được văn bản từ tệp tải lên (tệp không có chữ hoặc là PDF dạng ảnh quét chưa qua OCR).",
             )
 
+        doc_title = title.strip() or filename
+        ai_client = get_ai_client()
+        embed_inputs = [
+            f"{doc_title} | {sec_ref}\n{piece}"
+            for _, sec_ref, piece in structured_chunks
+        ]
+        # Embed trước khi tạo bản ghi document để tránh rác status="processing" khi Gemini lỗi
+        vectors = await ai_client.embed_batch(embed_inputs, is_query=False)
+
         doc = self.repo.create_document(
             db,
-            title=title.strip() or filename,
+            title=doc_title,
             source_filename=filename,
             doc_type=doc_type,
             uploaded_by=uploaded_by,
         )
-
-        ai_client = get_ai_client()
-        embed_inputs = [
-            f"{doc.title} | {sec_ref}\n{piece}"
-            for _, sec_ref, piece in structured_chunks
-        ]
-        vectors = await ai_client.embed_batch(embed_inputs, is_query=False)
         chunk_models = [
             DocumentChunkModel(
                 document_id=doc.id,
@@ -205,7 +209,20 @@ class KnowledgeService:
             for chunk_idx, (page_num, sec_ref, piece) in enumerate(structured_chunks)
         ]
 
-        self.repo.save_chunks(db, doc, chunk_models)
+        doc_id = doc.id
+        try:
+            self.repo.save_chunks(db, doc, chunk_models)
+        except Exception:
+            db.rollback()
+            try:
+                self.repo.delete_document(db, doc_id)
+            except Exception:
+                logger.warning(
+                    "Không thể dọn bản ghi tài liệu %s sau khi save_chunks lỗi.",
+                    doc_id,
+                    exc_info=True,
+                )
+            raise
         return DocumentDTO(
             id=doc.id,
             title=doc.title,

@@ -2,6 +2,7 @@ from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 import json
+import logging
 import time
 
 from fastapi import HTTPException
@@ -27,14 +28,16 @@ from app.modules.rag_chat.tools import (
 from app.shared.ai_client import ConversationTurn, get_ai_client, get_ai_provider_status
 from app.shared.config import get_settings
 from app.shared.core_api_client import CoreApiClient
-from app.shared.pii import redact_pii
+from app.shared.pii import PIIContext, redact_pii
+
+logger = logging.getLogger("student_portal_ai.rag_chat")
 
 SYSTEM_PROMPT = """Bạn là Trợ lý AI Học vụ cá nhân hóa chính thức của Trường Đại học Xây dựng Hà Nội (HUCE), hỗ trợ sinh viên tra cứu quy chế VÀ kiểm tra dữ liệu học tập cá nhân (bảng điểm, CPA, lịch học, lịch thi, công nợ học phí, lộ trình môn học kỳ tới).
 QUY TẮC BẮT BUỘC:
 1. KHI SINH VIÊN HỎI VỀ BẢN THÂN (điểm số, CPA, môn nợ điểm F, lịch học, lịch thi, học phí còn nợ, kỳ tới nên học môn gì, hoặc hỏi xem bản thân có đủ điều kiện học bổng / thực tập / đồ án / tốt nghiệp không): BẮT BUỘC gọi công cụ tương ứng (`get_my_academic_transcript`, `get_my_schedules`, `get_my_tuitions`, `recommend_my_roadmap`) để lấy số liệu thực tế của sinh viên đang đăng nhập rồi đối chiếu với quy chế.
 2. Nếu cần tra cứu thêm điều khoản quy chế cụ thể mà khối Tài liệu tham khảo ban đầu chưa đủ, hãy gọi thêm `search_regulations`. Chỉ trả lời dựa trên kết quả công cụ và các đoạn [Nguồn ...] trong Tài liệu tham khảo; tuyệt đối không tự bịa số liệu cá nhân hay điều khoản.
 3. Trình bày rõ ràng, súc tích bằng tiếng Việt (dùng gạch đầu dòng, in đậm `**...**` các mốc điểm/số tiền/ngày thi/mã học phần quan trọng, dùng ký hiệu `≥` hoặc `>=` thuần túy thay vì LaTeX `$...$`). Khi trích dẫn quy chế luôn ghi rõ `[Nguồn ... - Điều ...]`.
-4. Hệ thống lưu nhiều quy chế cho các khóa/đối tượng sinh viên khác nhau (ví dụ: QĐ 33/2016, QĐ 1486/QĐ-ĐHXDHN năm 2023 cho hệ Đại học & Chuyên sâu đặc thù bậc 7, Thông báo 551/2025 ngoại ngữ TOEIC, Thông báo 404/2017 GDTC, QĐ 1335/2024 Văn hóa học đường). Nếu đã biết khóa/hệ của sinh viên từ công cụ (ví dụ K66 Kỹ sư CNTT), hãy áp dụng đúng quy định cho khóa/hệ đó và nêu rõ căn cứ."""
+4. Hệ thống lưu nhiều quy chế cho các khóa/đối tượng sinh viên khác nhau (ví dụ: QĐ 33/2016, QĐ 1061/QĐ-ĐHXD năm 2020 về học bổng khuyến khích học tập, QĐ 1486/QĐ-ĐHXDHN năm 2023 cho hệ Đại học & Chuyên sâu đặc thù bậc 7, Thông báo 551/2025 ngoại ngữ TOEIC, Thông báo 404/2017 GDTC, QĐ 1335/2024 Văn hóa học đường; các văn bản ghi ĐHXD trước 2021 và ĐHXDHN từ 2021 đều thuộc cùng Trường Đại học Xây dựng Hà Nội - HUCE). Nếu đã biết khóa/hệ của sinh viên từ công cụ (ví dụ K66 Kỹ sư CNTT), hãy áp dụng đúng quy định cho khóa/hệ đó và nêu rõ căn cứ."""
 
 MAX_HISTORY_MESSAGES = 6
 FOLLOWUP_WORD_THRESHOLD = 14
@@ -49,11 +52,13 @@ PERSONAL_TOOL_NAMES = {
 @dataclass
 class PreparedRagTurn:
     session_id: int
+    user_message_id: int
     safe_question: str
     citations: list[CitationDTO]
     user_prompt: str
     history: list[ConversationTurn]
     auth_header: str
+    created_new_session: bool = False
 
 
 class SlidingWindowRateLimiter:
@@ -109,7 +114,7 @@ def build_contextual_search_query(
 def _filter_citations_after_tools(
     citations: list[CitationDTO], used_tool_names: list[str]
 ) -> list[CitationDTO]:
-    """Khi câu trả lời dùng dữ liệu cá nhân và các đoạn quy chế đính kèm có điểm khớp thấp (<0.55), lọc bớt nhiễu."""
+    """Khi câu trả lời dùng dữ liệu cá nhân và các đoạn quy chế đính kèm có điểm khớp thấp (<0.58), lọc bớt nhiễu."""
     if not used_tool_names:
         return citations
     if any(t in PERSONAL_TOOL_NAMES for t in used_tool_names) and "search_regulations" not in used_tool_names:
@@ -132,6 +137,44 @@ class RagChatService:
         self.knowledge_service = knowledge_service or KnowledgeService()
         self.core_api_client = core_api_client or CoreApiClient()
         self.rate_limiter = rate_limiter or SlidingWindowRateLimiter()
+        # shortcut: in-memory per-process user PII cache, move to Redis with TTL when scaling replicas
+        self._pii_cache: dict[int, PIIContext | None] = {}
+
+    async def _resolve_pii_context(
+        self, user_id: int, auth_header: str
+    ) -> PIIContext | None:
+        if not auth_header:
+            return None
+        if user_id in self._pii_cache:
+            return self._pii_cache[user_id]
+        try:
+            profile = await self.core_api_client.get_student_profile(auth_header)
+            ctx = PIIContext(
+                student_name=profile.full_name,
+                student_code=profile.student_code,
+            )
+            self._pii_cache[user_id] = ctx
+            return ctx
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                self._pii_cache[user_id] = None
+            return None
+
+    def _cleanup_failed_turn(
+        self, db: Session, turn: PreparedRagTurn, *, delete_empty_session: bool
+    ) -> None:
+        try:
+            db.rollback()
+            self.repo.delete_message(db, turn.user_message_id)
+            if delete_empty_session and turn.created_new_session:
+                self.repo.delete_session_if_empty(db, turn.session_id)
+        except Exception:
+            logger.warning(
+                "Không thể dọn tin nhắn/phiên hội thoại %s/%s sau khi xử lý lỗi.",
+                turn.session_id,
+                turn.user_message_id,
+                exc_info=True,
+            )
 
     def get_status(self) -> AiProviderStatusDTO:
         return AiProviderStatusDTO(**get_ai_provider_status())
@@ -147,7 +190,9 @@ class RagChatService:
         self.rate_limiter.check(user_id, settings.rag_rate_limit_per_minute)
         _ = get_ai_client()
 
+        pii_ctx = await self._resolve_pii_context(user_id, auth_header)
         prior_turns: list[ConversationTurn] = []
+        session = None
         if payload.session_id is not None:
             session = self.repo.get_session_for_user(db, payload.session_id, user_id)
             if session is None:
@@ -156,19 +201,22 @@ class RagChatService:
                 db, session.id, limit=MAX_HISTORY_MESSAGES
             )
             prior_turns = [
-                (m.role, redact_pii(m.content.strip()))
+                (m.role, redact_pii(m.content.strip(), pii_ctx))
                 for m in recent
                 if m.content and m.content.strip()
             ]
-        else:
-            session = self.repo.create_session(db, user_id, title=payload.question.strip()[:80])
 
         raw_question = payload.question.strip()
-        safe_question = redact_pii(raw_question)
-        self.repo.add_message(db, session.id, role="user", content=raw_question)
+        safe_question = redact_pii(raw_question, pii_ctx)
 
+        # Truy xuất RAG trước khi tạo session / lưu tin nhắn user để tránh dữ liệu mồ côi khi embed lỗi
         search_query = build_contextual_search_query(safe_question, prior_turns)
         chunks = await self.knowledge_service.search_chunks(db, search_query, top_k=6)
+
+        created_new_session = session is None
+        if created_new_session:
+            session = self.repo.create_session(db, user_id, title=raw_question[:80])
+        user_msg = self.repo.add_message(db, session.id, role="user", content=raw_question)
         citations = [
             CitationDTO(
                 document_title=c.document_title,
@@ -200,11 +248,13 @@ class RagChatService:
 
         return PreparedRagTurn(
             session_id=session.id,
+            user_message_id=user_msg.id,
             safe_question=safe_question,
             citations=citations,
             user_prompt=user_prompt,
             history=prior_turns,
             auth_header=auth_header,
+            created_new_session=created_new_session,
         )
 
     async def ask(
@@ -232,13 +282,17 @@ class RagChatService:
             )
             used_tools: list[str] = []
         else:
-            answer, used_tools = await ai_client.generate_with_tools(
-                SYSTEM_PROMPT,
-                turn.user_prompt,
-                tools=STUDENT_TOOL_DECLARATIONS,
-                tool_executor=executor.execute,
-                history=turn.history,
-            )
+            try:
+                answer, used_tools = await ai_client.generate_with_tools(
+                    SYSTEM_PROMPT,
+                    turn.user_prompt,
+                    tools=STUDENT_TOOL_DECLARATIONS,
+                    tool_executor=executor.execute,
+                    history=turn.history,
+                )
+            except Exception:
+                self._cleanup_failed_turn(db, turn, delete_empty_session=True)
+                raise
 
         final_citations = _filter_citations_after_tools(mutable_citations, used_tools)
         citation_dicts = [c.model_dump() for c in final_citations]
@@ -330,6 +384,17 @@ class RagChatService:
                             + "\n\n"
                         )
             except HTTPException as exc:
+                if not collected:
+                    self._cleanup_failed_turn(db, turn, delete_empty_session=False)
+                else:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        logger.warning(
+                            "Không thể rollback DB sau lỗi stream giữa chừng (session %s).",
+                            turn.session_id,
+                            exc_info=True,
+                        )
                 yield (
                     "data: "
                     + json.dumps(
@@ -343,6 +408,19 @@ class RagChatService:
                     + "\n\n"
                 )
                 return
+            except Exception:
+                if not collected:
+                    self._cleanup_failed_turn(db, turn, delete_empty_session=False)
+                else:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        logger.warning(
+                            "Không thể rollback DB sau lỗi stream giữa chừng (session %s).",
+                            turn.session_id,
+                            exc_info=True,
+                        )
+                raise
             full_answer = "".join(collected).strip()
 
         final_citations = _filter_citations_after_tools(mutable_citations, used_tools)

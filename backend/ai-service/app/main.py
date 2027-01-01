@@ -18,10 +18,11 @@ app = FastAPI(
 register_middlewares_and_errors(app)
 
 origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+allow_all = not origins or "*" in origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins or ["*"],
-    allow_credentials=True,
+    allow_origins=["*"] if allow_all else origins,
+    allow_credentials=not allow_all,
     allow_methods=["*"],
     allow_headers=["*"],
 )

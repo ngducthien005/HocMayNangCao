@@ -13,7 +13,7 @@ services:
       - pg_data:/var/lib/postgresql/data
       - ./backend/ai-service/db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d student_portal_ai"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-student_portal_ai}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -25,11 +25,12 @@ services:
     container_name: da_hmnc_core_api
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/student_portal_ai
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-student_portal_ai}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-secret-in-production-da-hmnc}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
       AI_SERVICE_URL: http://ai-service:8001
       CORS_ORIGINS: http://localhost:3000
+      ENABLE_SWAGGER: ${ENABLE_SWAGGER:-true}
     ports:
       - "8000:8000"
     depends_on:
@@ -43,13 +44,14 @@ services:
     container_name: da_hmnc_ai_service
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/student_portal_ai
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-student_portal_ai}
       CORE_API_URL: http://core-api:8000
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-secret-in-production-da-hmnc}
       AI_PROVIDER: ${AI_PROVIDER:-mock}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-gemini-embedding-001}
+      RAG_RATE_LIMIT_PER_MINUTE: ${RAG_RATE_LIMIT_PER_MINUTE:-20}
       CORS_ORIGINS: http://localhost:3000
     ports:
       - "8001:8001"
@@ -61,10 +63,10 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
     container_name: da_hmnc_frontend
     restart: unless-stopped
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
     ports:
       - "3000:3000"
     depends_on:

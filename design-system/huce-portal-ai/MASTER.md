@@ -36,18 +36,18 @@
 | On Destructive | `#FFFFFF` | `--color-on-destructive` |
 | Ring | `#1E3A5F` | `--color-ring` |
 
-**Color Notes:** Institutional navy + research accent + serif headings
+**Color Notes:** Institutional navy + research accent + clean sans-serif typography
 
 ### Typography
 
-- **Heading Font:** EB Garamond
-- **Body Font:** Crimson Text
-- **Mood:** academic, old-school, university, research, serious, traditional
-- **Google Fonts:** [EB Garamond + Crimson Text](https://fonts.googleapis.com/css2?family=Crimson+Text:wght@400;600;700&family=EB+Garamond:wght@400;500;600;700;800&display=swap)
+- **Heading & Body Font:** Plus Jakarta Sans (sans-serif, hiện đại, dễ đọc trên dashboard)
+- **Monospace (mã môn, MSSV):** JetBrains Mono
+- **Mood:** academic, modern, clean, trustworthy
+- **Google Fonts:** nạp qua `<link>` trong `frontend/src/app/layout.tsx` (tương thích `output: "export"`)
 
-**CSS Import:**
+**CSS Fallback (globals.css):**
 ```css
-@import url('https://fonts.googleapis.com/css2?family=Crimson+Text:wght@400;600;700&family=EB+Garamond:wght@400;500;600;700;800&display=swap');
+font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 ```
 
 ### Spacing Variables

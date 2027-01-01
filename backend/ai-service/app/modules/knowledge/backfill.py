@@ -72,7 +72,7 @@ OFFICIAL_CORPORA = [
 
 
 def seed_official_corpora(db: Session, force_replace: bool = False) -> int:
-    """Nạp idempotent 2 bộ Quy chế HUCE chính thức vào bảng documents & document_chunks."""
+    """Nạp idempotent 6 bộ văn bản Quy chế HUCE chính thức vào bảng documents & document_chunks."""
     repo = KnowledgeRepository()
     inserted_chunks = 0
 

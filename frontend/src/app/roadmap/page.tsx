@@ -112,7 +112,7 @@ export default function RoadmapPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F172A]">
-            Gợi ý Lộ trình Học tập AI &amp; What-If (FR2–FR3)
+            Gợi ý Lộ trình Học tập AI &amp; What-If
           </h1>
           <p className="text-sm text-[#475569]">
             Rule Engine kiểm tra môn tiên quyết, ưu tiên môn nợ và mô phỏng kịch

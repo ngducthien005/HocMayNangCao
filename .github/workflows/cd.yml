@@ -159,8 +159,8 @@ jobs:
             export AI_SERVICE_IMAGE="${AI_SERVICE_IMAGE}"
             docker compose -f docker-compose.prod.yml pull postgres core-api ai-service
             docker compose -f docker-compose.prod.yml up -d --wait --remove-orphans
-            docker compose -f docker-compose.prod.yml exec -T ai-service alembic upgrade head || true
-            docker compose -f docker-compose.prod.yml exec -T ai-service python -m app.modules.knowledge.backfill || true
+            docker compose -f docker-compose.prod.yml exec -T ai-service alembic upgrade head
+            docker compose -f docker-compose.prod.yml exec -T ai-service python -m app.modules.knowledge.backfill || echo "::warning::Knowledge backfill chưa hoàn tất (kiểm tra GEMINI_API_KEY / quota trên VPS)"
             docker image prune -f
           EOF
 

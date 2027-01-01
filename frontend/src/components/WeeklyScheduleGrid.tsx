@@ -83,12 +83,6 @@ export default function WeeklyScheduleGrid({
     return schedules.filter((s) => s.semester === effectiveSemesterFilter);
   }, [schedules, effectiveSemesterFilter]);
 
-  const examQuickJumps = useMemo(() => {
-    return semesterScoped
-      .filter((s) => s.schedule_type === "exam" && s.exam_date)
-      .sort((a, b) => (a.exam_date || "").localeCompare(b.exam_date || ""));
-  }, [semesterScoped]);
-
   const gridCells = useMemo(() => {
     const map = new Map<string, PlacedScheduleItem[]>();
     const filtered = semesterScoped.filter(
@@ -99,7 +93,7 @@ export default function WeeklyScheduleGrid({
       const parsed = parsePeriodInfo(s.period_range);
       let dayIndex: number;
 
-      if (s.schedule_type === "exam" && s.exam_date) {
+      if (s.exam_date) {
         if (s.exam_date < weekStartIso || s.exam_date > weekEndIso) {
           continue;
         }
@@ -147,10 +141,6 @@ export default function WeeklyScheduleGrid({
       return getWeekStartMonday(next);
     });
   }
-
-  const outOfWeekExams = examQuickJumps.filter(
-    (s) => s.exam_date && (s.exam_date < weekStartIso || s.exam_date > weekEndIso)
-  );
 
   const visibleCount = useMemo(() => {
     let total = 0;
@@ -288,25 +278,6 @@ export default function WeeklyScheduleGrid({
         </div>
       </div>
 
-      {/* Exam quick-jump bar */}
-      {filterType !== "class" && outOfWeekExams.length > 0 && (
-        <div className="print:hidden mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-[#713F12]">
-          <span className="font-semibold">Lịch thi ở tuần khác:</span>
-          {outOfWeekExams.map((ex) => (
-            <button
-              key={ex.id}
-              type="button"
-              onClick={() => {
-                if (ex.exam_date) jumpToDateIso(ex.exam_date);
-              }}
-              className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 font-medium text-[#854D0E] transition-colors hover:bg-amber-100"
-            >
-              {formatDisplayDate(ex.exam_date || "")} · {ex.course_code}
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Weekly Timetable Grid */}
       <div className="overflow-x-auto rounded-lg border border-[#CBD5E1]">
         <table className="w-full min-w-[820px] table-fixed border-collapse text-left">
@@ -401,9 +372,18 @@ export default function WeeklyScheduleGrid({
                                     {s.lecturer}
                                   </span>
                                 </p>
-                                {s.schedule_type === "exam" && s.exam_date && (
-                                  <p className="tabular-nums mt-0.5 font-semibold text-[#854D0E]">
-                                    Ngày thi: {formatDisplayDate(s.exam_date)}
+                                {s.exam_date && (
+                                  <p
+                                    className={`tabular-nums mt-0.5 font-semibold ${
+                                      s.schedule_type === "exam"
+                                        ? "text-[#854D0E]"
+                                        : "text-[#1E3A5F]"
+                                    }`}
+                                  >
+                                    {s.schedule_type === "exam"
+                                      ? "Ngày thi"
+                                      : "Ngày học"}
+                                    : {formatDisplayDate(s.exam_date)}
                                   </p>
                                 )}
                               </div>

@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { CalendarDays, CreditCard, List, Trash2 } from "lucide-react";
+import { CalendarDays, CreditCard, List, Pencil, Trash2 } from "lucide-react";
 import {
   createAdminSchedule,
   createAdminTuition,
   deleteAdminSchedule,
   fetchAdminSchedules,
   fetchAdminTuitions,
+  updateAdminSchedule,
   updateAdminTuition,
   type AdminStudentDTO,
   type AdminTuitionDTO,
@@ -24,7 +25,11 @@ import {
   ROOM_OPTION_GROUPS,
   SEMESTER_OPTIONS,
   buildPeriodRange,
+  buildScheduleUpdatePayload,
+  computeTuitionStatus,
   dateToDayLabel,
+  formatDisplayDate,
+  validateTuitionEdit,
 } from "@/lib/scheduleUtils";
 import WeeklyScheduleGrid from "@/components/WeeklyScheduleGrid";
 
@@ -95,6 +100,28 @@ export default function SchedulesTuitionsTab({
   const [tuiDue, setTuiDue] = useState("9120000");
   const [tuiPaid, setTuiPaid] = useState("0");
   const [tuiDate, setTuiDate] = useState("2026-01-25");
+
+  // Sửa TKB / lịch thi
+  const [editingScheduleId, setEditingScheduleId] = useState<number | null>(null);
+  const [editSch, setEditSch] = useState({
+    semester: "",
+    scheduleType: "class" as "class" | "exam",
+    dayOfWeek: "Thứ 2",
+    periodRange: "",
+    room: "",
+    lecturer: "",
+    examDate: "",
+  });
+  const [savingSchedule, setSavingSchedule] = useState(false);
+
+  // Sửa học phí (đóng từng phần / đổi hạn nộp)
+  const [editingTuitionId, setEditingTuitionId] = useState<number | null>(null);
+  const [editTui, setEditTui] = useState({
+    amountDue: "",
+    amountPaid: "",
+    dueDate: "",
+  });
+  const [savingTuition, setSavingTuition] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -216,7 +243,7 @@ export default function SchedulesTuitionsTab({
         period_range: finalPeriod,
         room: finalRoom,
         lecturer: finalLecturer,
-        exam_date: schType === "exam" ? schExamDate || null : null,
+        exam_date: schExamDate || null,
       });
       setSchedules((prev) => [created, ...prev]);
       onNotify(
@@ -236,7 +263,7 @@ export default function SchedulesTuitionsTab({
             period_range: finalPeriod,
             room: finalRoom,
             lecturer: finalLecturer,
-            exam_date: schType === "exam" ? schExamDate : null,
+            exam_date: schExamDate || null,
           },
           ...prev,
         ]);
@@ -265,6 +292,106 @@ export default function SchedulesTuitionsTab({
           true
         );
       }
+    }
+  }
+
+  function startEditSchedule(s: ScheduleItemDTO) {
+    setEditingScheduleId(s.id);
+    setEditSch({
+      semester: s.semester,
+      scheduleType: s.schedule_type === "exam" ? "exam" : "class",
+      dayOfWeek: s.day_of_week,
+      periodRange: s.period_range,
+      room: s.room,
+      lecturer: s.lecturer,
+      examDate: s.exam_date || "",
+    });
+  }
+
+  async function handleSaveSchedule(e: React.FormEvent) {
+    e.preventDefault();
+    if (editingScheduleId === null) return;
+    const built = buildScheduleUpdatePayload(editSch);
+    if (!built.ok) {
+      onNotify(built.error, true);
+      return;
+    }
+    const id = editingScheduleId;
+    setSavingSchedule(true);
+    try {
+      const updated = await updateAdminSchedule(id, built.payload);
+      setSchedules((prev) => prev.map((s) => (s.id === id ? updated : s)));
+      setEditingScheduleId(null);
+      onNotify(`Đã cập nhật lịch ${updated.course_code}.`);
+    } catch (err) {
+      if (isDemo) {
+        setSchedules((prev) =>
+          prev.map((s) => (s.id === id ? { ...s, ...built.payload } : s))
+        );
+        setEditingScheduleId(null);
+        onNotify("Đã cập nhật lịch (Chế độ Demo).");
+      } else {
+        // Hiển thị nguyên thông điệp từ Backend (vd: 409 trùng lịch, sai định dạng tiết)
+        onNotify(
+          err instanceof Error ? err.message : "Không thể cập nhật lịch.",
+          true
+        );
+      }
+    } finally {
+      setSavingSchedule(false);
+    }
+  }
+
+  function startEditTuition(t: AdminTuitionDTO) {
+    setEditingTuitionId(t.id);
+    setEditTui({
+      amountDue: String(t.amount_due),
+      amountPaid: String(t.amount_paid),
+      dueDate: t.due_date || "",
+    });
+  }
+
+  async function handleSaveTuition(e: React.FormEvent) {
+    e.preventDefault();
+    if (editingTuitionId === null) return;
+    const checked = validateTuitionEdit(editTui);
+    if (!checked.ok) {
+      onNotify(checked.error, true);
+      return;
+    }
+    const id = editingTuitionId;
+    setSavingTuition(true);
+    try {
+      const updated = await updateAdminTuition(id, checked.payload);
+      setTuitions((prev) => prev.map((t) => (t.id === id ? updated : t)));
+      setEditingTuitionId(null);
+      onNotify("Đã cập nhật khoản học phí.");
+    } catch (err) {
+      if (isDemo) {
+        setTuitions((prev) =>
+          prev.map((t) =>
+            t.id === id
+              ? {
+                  ...t,
+                  ...checked.payload,
+                  status: computeTuitionStatus(
+                    checked.payload.amount_due,
+                    checked.payload.amount_paid
+                  ),
+                }
+              : t
+          )
+        );
+        setEditingTuitionId(null);
+        onNotify("Đã cập nhật học phí (Chế độ Demo).");
+      } else {
+        onNotify(
+          err instanceof Error ? err.message : "Không thể cập nhật học phí.",
+          true
+        );
+      }
+    } finally {
+      setSavingTuition(false);
     }
   }
 
@@ -409,7 +536,7 @@ export default function SchedulesTuitionsTab({
                 onChange={(e) => {
                   const nextType = e.target.value as "class" | "exam";
                   setSchType(nextType);
-                  if (nextType === "exam" && schExamDate) {
+                  if (schExamDate) {
                     setSchDay(dateToDayLabel(schExamDate));
                   }
                 }}
@@ -544,11 +671,7 @@ export default function SchedulesTuitionsTab({
             </div>
           </div>
 
-          <div
-            className={`grid grid-cols-1 gap-3 ${
-              schType === "exam" ? "sm:grid-cols-2" : ""
-            }`}
-          >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold text-[#475569]">
                 Khung giờ tiết học
@@ -625,24 +748,24 @@ export default function SchedulesTuitionsTab({
               )}
             </div>
 
-            {schType === "exam" && (
-              <div>
-                <label className="block text-xs font-semibold text-[#475569]">
-                  Ngày thi (tự đồng bộ Thứ)
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={schExamDate}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSchExamDate(val);
-                    if (val) setSchDay(dateToDayLabel(val));
-                  }}
-                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#0F172A]"
-                />
-              </div>
-            )}
+            <div>
+              <label className="block text-xs font-semibold text-[#475569]">
+                {schType === "exam"
+                  ? "Ngày thi (tự đồng bộ Thứ)"
+                  : "Ngày học (tự đồng bộ Thứ, tùy chọn)"}
+              </label>
+              <input
+                type="date"
+                required={schType === "exam"}
+                value={schExamDate}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSchExamDate(val);
+                  if (val) setSchDay(dateToDayLabel(val));
+                }}
+                className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#0F172A]"
+              />
+            </div>
           </div>
 
           <button
@@ -699,7 +822,184 @@ export default function SchedulesTuitionsTab({
                   Chưa có lịch học / lịch thi nào cho CTĐT {selectedProgramCode}.
                 </p>
               ) : (
-                schedules.map((s) => (
+                schedules.map((s) =>
+                  editingScheduleId === s.id ? (
+                    <form
+                      key={s.id}
+                      onSubmit={handleSaveSchedule}
+                      className="space-y-2.5 rounded-lg border border-[#2563EB] bg-white p-3"
+                    >
+                      <p className="text-sm font-semibold text-[#0F172A]">
+                        <span className="font-mono-code mr-1.5 text-xs text-[#1E3A5F]">
+                          {s.course_code}
+                        </span>
+                        {s.course_name}
+                      </p>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <label className="block text-xs font-semibold text-[#475569]">
+                          Loại lịch
+                          <select
+                            value={editSch.scheduleType}
+                            onChange={(e) =>
+                              setEditSch((p) => ({
+                                ...p,
+                                scheduleType: e.target.value as "class" | "exam",
+                              }))
+                            }
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1.5 text-xs font-normal text-[#0F172A]"
+                          >
+                            <option value="class">Lịch học</option>
+                            <option value="exam">Lịch thi</option>
+                          </select>
+                        </label>
+                        <label className="block text-xs font-semibold text-[#475569]">
+                          Kỳ học
+                          <input
+                            type="text"
+                            required
+                            maxLength={20}
+                            list="edit-semester-options"
+                            value={editSch.semester}
+                            onChange={(e) =>
+                              setEditSch((p) => ({ ...p, semester: e.target.value }))
+                            }
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1.5 text-xs font-normal text-[#0F172A]"
+                          />
+                          <datalist id="edit-semester-options">
+                            {semesterOptions.map((sem) => (
+                              <option key={sem} value={sem} />
+                            ))}
+                          </datalist>
+                        </label>
+                        <label className="block text-xs font-semibold text-[#475569]">
+                          Thứ trong tuần
+                          <select
+                            value={editSch.dayOfWeek}
+                            onChange={(e) =>
+                              setEditSch((p) => ({ ...p, dayOfWeek: e.target.value }))
+                            }
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1.5 text-xs font-normal text-[#0F172A]"
+                          >
+                            {Array.from(
+                              new Set([...DAY_OPTIONS, editSch.dayOfWeek])
+                            ).map((d) => (
+                              <option key={d} value={d}>
+                                {d}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="block text-xs font-semibold text-[#475569]">
+                          Khung giờ tiết học
+                          <select
+                            value={editSch.periodRange}
+                            onChange={(e) =>
+                              setEditSch((p) => ({
+                                ...p,
+                                periodRange: e.target.value,
+                              }))
+                            }
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1.5 text-xs font-normal text-[#0F172A]"
+                          >
+                            {!PERIOD_PRESET_GROUPS.some((g) =>
+                              g.options.includes(editSch.periodRange)
+                            ) && (
+                              <option value={editSch.periodRange}>
+                                {editSch.periodRange} (hiện tại)
+                              </option>
+                            )}
+                            {PERIOD_PRESET_GROUPS.map((group) => (
+                              <optgroup key={group.label} label={group.label}>
+                                {group.options.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="block text-xs font-semibold text-[#475569]">
+                          Phòng học
+                          <input
+                            type="text"
+                            required
+                            maxLength={50}
+                            list="edit-room-options"
+                            value={editSch.room}
+                            onChange={(e) =>
+                              setEditSch((p) => ({ ...p, room: e.target.value }))
+                            }
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1.5 text-xs font-normal text-[#0F172A]"
+                          />
+                          <datalist id="edit-room-options">
+                            {ROOM_OPTION_GROUPS.flatMap((g) => g.options).map(
+                              (r) => (
+                                <option key={r} value={r} />
+                              )
+                            )}
+                            {extraRooms.map((r) => (
+                              <option key={r} value={r} />
+                            ))}
+                          </datalist>
+                        </label>
+                        <label className="block text-xs font-semibold text-[#475569]">
+                          Giảng viên
+                          <input
+                            type="text"
+                            required
+                            maxLength={120}
+                            list="edit-lecturer-options"
+                            value={editSch.lecturer}
+                            onChange={(e) =>
+                              setEditSch((p) => ({ ...p, lecturer: e.target.value }))
+                            }
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1.5 text-xs font-normal text-[#0F172A]"
+                          />
+                          <datalist id="edit-lecturer-options">
+                            {lecturerOptions.map((l) => (
+                              <option key={l} value={l} />
+                            ))}
+                          </datalist>
+                        </label>
+                        <label className="block text-xs font-semibold text-[#475569]">
+                          {editSch.scheduleType === "exam"
+                            ? "Ngày thi (tự đồng bộ Thứ)"
+                            : "Ngày học (tự đồng bộ Thứ, tùy chọn)"}
+                          <input
+                            type="date"
+                            required={editSch.scheduleType === "exam"}
+                            value={editSch.examDate}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setEditSch((p) => ({
+                                ...p,
+                                examDate: val,
+                                dayOfWeek: val ? dateToDayLabel(val) : p.dayOfWeek,
+                              }));
+                            }}
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1.5 text-xs font-normal text-[#0F172A]"
+                          />
+                        </label>
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingScheduleId(null)}
+                          className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] hover:bg-[#E9EEF5]"
+                        >
+                          Hủy
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingSchedule}
+                          className="rounded-lg bg-[#1E3A5F] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#162B47] disabled:opacity-50"
+                        >
+                          {savingSchedule ? "Đang lưu..." : "Lưu thay đổi"}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
                   <div
                     key={s.id}
                     className="flex items-center justify-between gap-3 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3"
@@ -716,19 +1016,32 @@ export default function SchedulesTuitionsTab({
                         {s.schedule_type === "exam" ? "Lịch thi" : "Lịch học"} ·{" "}
                         {s.day_of_week} · {s.period_range} · Phòng {s.room} · GV:{" "}
                         {s.lecturer}
-                        {s.exam_date ? ` · Ngày thi: ${s.exam_date}` : ""}
+                        {s.exam_date
+                          ? ` · ${s.schedule_type === "exam" ? "Ngày thi" : "Ngày học"}: ${formatDisplayDate(s.exam_date)}`
+                          : ""}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteSchedule(s.id)}
-                      aria-label={`Xóa lịch ${s.course_code}`}
-                      className="rounded p-1.5 text-[#475569] hover:bg-red-50 hover:text-[#DC2626]"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => startEditSchedule(s)}
+                        aria-label={`Sửa lịch ${s.course_code}`}
+                        className="rounded p-1.5 text-[#475569] hover:bg-[#E9EEF5] hover:text-[#1E3A5F]"
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteSchedule(s.id)}
+                        aria-label={`Xóa lịch ${s.course_code}`}
+                        className="rounded p-1.5 text-[#475569] hover:bg-red-50 hover:text-[#DC2626]"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
-                ))
+                  )
+                )
               )}
             </div>
           ) : (
@@ -834,7 +1147,8 @@ export default function SchedulesTuitionsTab({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {tuitions.map((t) => (
-                  <tr key={t.id}>
+                  <React.Fragment key={t.id}>
+                  <tr>
                     <td className="font-mono-code py-2.5 pr-3 text-xs font-semibold text-[#1E3A5F]">
                       {t.student_code}
                     </td>
@@ -863,17 +1177,92 @@ export default function SchedulesTuitionsTab({
                       </span>
                     </td>
                     <td className="py-2.5 text-right">
-                      {t.status !== "paid" && (
+                      <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => void handleMarkTuitionPaid(t)}
-                          className="rounded border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-semibold text-[#1E3A5F] hover:bg-[#E9EEF5]"
+                          onClick={() => startEditTuition(t)}
+                          className="inline-flex items-center gap-1 rounded border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-semibold text-[#475569] hover:bg-[#E9EEF5]"
                         >
-                          Xác nhận nộp đủ
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          Sửa
                         </button>
-                      )}
+                        {t.status !== "paid" && (
+                          <button
+                            type="button"
+                            onClick={() => void handleMarkTuitionPaid(t)}
+                            className="rounded border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-semibold text-[#1E3A5F] hover:bg-[#E9EEF5]"
+                          >
+                            Xác nhận nộp đủ
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
+                  {editingTuitionId === t.id && (
+                    <tr key={`${t.id}-edit`} className="bg-[#F8FAFC]">
+                      <td colSpan={6} className="px-3 py-3">
+                        <form
+                          onSubmit={handleSaveTuition}
+                          className="grid grid-cols-1 items-end gap-3 sm:grid-cols-4"
+                        >
+                          <label className="block text-xs font-semibold text-[#475569]">
+                            Phải nộp (VNĐ)
+                            <input
+                              type="number"
+                              min={0}
+                              required
+                              value={editTui.amountDue}
+                              onChange={(e) =>
+                                setEditTui((p) => ({ ...p, amountDue: e.target.value }))
+                              }
+                              className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-1.5 text-xs font-normal"
+                            />
+                          </label>
+                          <label className="block text-xs font-semibold text-[#475569]">
+                            Đã nộp (VNĐ)
+                            <input
+                              type="number"
+                              min={0}
+                              required
+                              value={editTui.amountPaid}
+                              onChange={(e) =>
+                                setEditTui((p) => ({ ...p, amountPaid: e.target.value }))
+                              }
+                              className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-1.5 text-xs font-normal"
+                            />
+                          </label>
+                          <label className="block text-xs font-semibold text-[#475569]">
+                            Hạn nộp
+                            <input
+                              type="date"
+                              value={editTui.dueDate}
+                              onChange={(e) =>
+                                setEditTui((p) => ({ ...p, dueDate: e.target.value }))
+                              }
+                              className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-1.5 text-xs font-normal"
+                            />
+                          </label>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingTuitionId(null)}
+                              className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] hover:bg-[#E9EEF5]"
+                            >
+                              Hủy
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingTuition}
+                              className="rounded-lg bg-[#1E3A5F] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#162B47] disabled:opacity-50"
+                            >
+                              {savingTuition ? "Đang lưu..." : "Lưu"}
+                            </button>
+                          </div>
+                        </form>
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>

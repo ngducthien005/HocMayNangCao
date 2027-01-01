@@ -514,7 +514,7 @@ export default function ChatMessageView({
         {showNoteBox && (
           <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5 text-xs">
             <p className="font-semibold text-[#0F172A]">
-              Gửi góp ý nhanh để Phòng Đào tạo bổ sung tài liệu (FR6):
+              Gửi góp ý nhanh để Phòng Đào tạo bổ sung tài liệu:
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {FEEDBACK_REASONS.map((reason) => (

@@ -174,7 +174,7 @@ function AcademicsContent() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F172A]">
-            Quản lý Học tập (FR7–FR8)
+            Quản lý Học tập
           </h1>
           <p className="text-sm text-[#475569]">
             Tra cứu bảng điểm chi tiết, khung chương trình đào tạo, thời khóa biểu và học phí

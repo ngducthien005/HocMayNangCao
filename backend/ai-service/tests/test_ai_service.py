@@ -426,6 +426,7 @@ class TestGeminiMultiturnAndRateLimit(unittest.TestCase):
         )
         from fastapi import HTTPException
 
+        self.assertEqual(normalize_gemini_model(""), "gemini-3.5-flash-lite")
         self.assertEqual(normalize_gemini_model("gemini-2.5-flash"), "gemini-helium")
         self.assertEqual(normalize_gemini_model("gemini-helium"), "gemini-helium")
         self.assertEqual(
@@ -504,6 +505,29 @@ class TestGeminiMultiturnAndRateLimit(unittest.TestCase):
             rm_obj = json.loads(rm_raw)
             rec_codes = [c["code"] for c in rm_obj["next_semester_courses"]]
             self.assertEqual(rec_codes[0], "IT1020")
+
+            # B8: max_credits > 28 tự fallback về max_credits_per_term (22); 28 hợp lệ
+            rm_over = json.loads(await executor.execute("recommend_my_roadmap", {"max_credits": 29}))
+            self.assertEqual(rm_over["max_credits_limit"], 22)
+            rm_max = json.loads(await executor.execute("recommend_my_roadmap", {"max_credits": 28}))
+            self.assertEqual(rm_max["max_credits_limit"], 28)
+
+            # B5: _resolve_pii_context che họ tên SV và cache theo user_id
+            from app.modules.rag_chat.service import RagChatService
+            from app.shared.pii import redact_pii
+
+            rag_svc = RagChatService(core_api_client=fake_core)  # type: ignore[arg-type]
+            calls_before = len(fake_core.received_auth_headers)
+            pii_ctx = await rag_svc._resolve_pii_context(2, "Bearer test-student-jwt")
+            self.assertIsNotNone(pii_ctx)
+            self.assertNotIn(
+                "Nguyễn Minh Tuấn",
+                redact_pii("Em là Nguyễn Minh Tuấn hỏi học bổng", pii_ctx),
+            )
+            calls_after_first = len(fake_core.received_auth_headers)
+            await rag_svc._resolve_pii_context(2, "Bearer test-student-jwt")
+            self.assertEqual(calls_after_first, calls_before + 1)
+            self.assertEqual(len(fake_core.received_auth_headers), calls_after_first)
 
             mock_ai = MockAIClient()
             ans, used = await mock_ai.generate_with_tools(
@@ -626,7 +650,246 @@ class TestGeminiMultiturnAndRateLimit(unittest.TestCase):
             streamed_text = "".join(val for kind, val in stream_events if kind == "token")
             self.assertEqual(streamed_text, "CPA của bạn là **3.50**.")
 
+            # 3. stream_generate_with_tools: nếu stream không phát token nào, fallback vẫn giữ nguyên steps chứa function_result
+            captured_fallback_inputs: list[list[dict]] = []
+
+            async def _fake_empty_stream_create(**kwargs):
+                inp = kwargs["input"]
+                if kwargs.get("stream"):
+                    async def _empty_gen():
+                        if False:
+                            yield None
+
+                    return _empty_gen()
+                if kwargs.get("tools"):
+                    has_res = isinstance(inp, list) and any(
+                        isinstance(step, dict) and step.get("type") == "function_result"
+                        for step in inp
+                    )
+                    if not has_res:
+                        return SimpleNamespace(
+                            steps=[_FakeFunctionCallStep("call_ctx_1", "get_my_academic_transcript", {})],
+                            output_text="",
+                        )
+                    captured_fallback_inputs.append(list(inp))
+                    return SimpleNamespace(steps=[], output_text="Tổng hợp giữ nguyên ngữ cảnh.")
+                return SimpleNamespace(steps=[], output_text="ok")
+
+            client._client = SimpleNamespace(
+                aio=SimpleNamespace(interactions=SimpleNamespace(create=_fake_empty_stream_create))
+            )
+            fb_events: list[tuple[str, str]] = []
+            async for ev in client.stream_generate_with_tools(
+                system_prompt="sys",
+                user_prompt="Câu hỏi gốc cần giữ",
+                tools=[{"type": "function", "name": "get_my_academic_transcript"}],
+                tool_executor=_fake_executor,
+            ):
+                fb_events.append(ev)
+
+            self.assertEqual(fb_events[-1], ("token", "Tổng hợp giữ nguyên ngữ cảnh."))
+            self.assertEqual(len(captured_fallback_inputs), 1)
+            self.assertTrue(
+                any(
+                    step.get("type") == "user_input"
+                    and "Câu hỏi gốc cần giữ" in step.get("content", [{}])[0].get("text", "")
+                    for step in captured_fallback_inputs[0]
+                    if isinstance(step, dict)
+                )
+            )
+            self.assertTrue(
+                any(
+                    isinstance(step, dict) and step.get("type") == "function_result"
+                    for step in captured_fallback_inputs[0]
+                )
+            )
+
         asyncio.run(_exercise())
+
+
+class TestRollbackAndCleanup(unittest.TestCase):
+    def test_knowledge_upload_rolls_back_before_cleanup_and_preserves_original_error(self) -> None:
+        if not HAS_DEPS:
+            self.skipTest("Thiếu dependency Python FastAPI/SQLAlchemy")
+        import asyncio
+        from datetime import datetime, timezone
+        from io import BytesIO
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from fastapi import UploadFile
+        from app.modules.knowledge.service import KnowledgeService
+
+        events: list[str] = []
+
+        class _FakeDb:
+            def rollback(self) -> None:
+                events.append("rollback")
+
+        class _FakeRepo:
+            def create_document(self, db, **kwargs):
+                events.append("create_document")
+                return SimpleNamespace(
+                    id=42,
+                    title=kwargs["title"],
+                    source_filename=kwargs["source_filename"],
+                    doc_type=kwargs["doc_type"],
+                    status="processing",
+                    chunk_count=0,
+                    created_at=datetime.now(timezone.utc),
+                )
+
+            def save_chunks(self, db, doc, chunks):
+                events.append("save_chunks")
+                raise RuntimeError("db fail")
+
+            def delete_document(self, db, document_id: int):
+                events.append(f"delete_document:{document_id}")
+                raise RuntimeError("cleanup fail")
+
+        class _FakeAiClient:
+            async def embed_batch(self, texts, *, is_query: bool = False):
+                return [[0.0] * 768 for _ in texts]
+
+        svc = KnowledgeService(repo=_FakeRepo())  # type: ignore[arg-type]
+        upload = UploadFile(
+            filename="quyche.txt",
+            file=BytesIO("Điều 1. Nội dung quy chế kiểm thử rollback.".encode("utf-8")),
+        )
+
+        async def _run() -> None:
+            with patch("app.modules.knowledge.service.get_ai_client", return_value=_FakeAiClient()):
+                with self.assertRaisesRegex(RuntimeError, "db fail"):
+                    await svc.ingest_upload(
+                        _FakeDb(),  # type: ignore[arg-type]
+                        file=upload,
+                        title="Quy chế test",
+                        doc_type="regulation",
+                        uploaded_by=1,
+                    )
+
+        asyncio.run(_run())
+        self.assertEqual(
+            events,
+            ["create_document", "save_chunks", "rollback", "delete_document:42"],
+        )
+
+    def test_rag_ask_failure_rolls_back_and_deletes_empty_new_session(self) -> None:
+        if not HAS_DEPS:
+            self.skipTest("Thiếu dependency Python FastAPI/SQLAlchemy")
+        import asyncio
+        from unittest.mock import patch
+        from app.modules.rag_chat.schemas import AskRequest
+        from app.modules.rag_chat.service import PreparedRagTurn, RagChatService
+
+        events: list[str] = []
+
+        class _FakeDb:
+            def rollback(self) -> None:
+                events.append("rollback")
+
+        class _FakeRepo:
+            def delete_message(self, db, message_id: int) -> None:
+                events.append(f"delete_message:{message_id}")
+
+            def delete_session_if_empty(self, db, session_id: int) -> None:
+                events.append(f"delete_session_if_empty:{session_id}")
+
+        class _FailingAiClient:
+            async def generate_with_tools(self, *args, **kwargs):
+                raise RuntimeError("llm fail")
+
+        turn = PreparedRagTurn(
+            session_id=10,
+            user_message_id=99,
+            safe_question="Xin chào",
+            citations=[],
+            user_prompt="prompt",
+            history=[],
+            auth_header="Bearer tok",
+            created_new_session=True,
+        )
+        svc = RagChatService(repo=_FakeRepo())  # type: ignore[arg-type]
+
+        async def _fake_prepare(*args, **kwargs):
+            return turn
+
+        async def _run() -> None:
+            with (
+                patch.object(svc, "prepare_turn", side_effect=_fake_prepare),
+                patch("app.modules.rag_chat.service.get_ai_client", return_value=_FailingAiClient()),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "llm fail"):
+                    await svc.ask(
+                        _FakeDb(),  # type: ignore[arg-type]
+                        user_id=2,
+                        payload=AskRequest(question="Xin chào"),
+                        auth_header="Bearer tok",
+                    )
+
+        asyncio.run(_run())
+        self.assertEqual(
+            events,
+            ["rollback", "delete_message:99", "delete_session_if_empty:10"],
+        )
+
+    def test_rag_stream_error_preserves_session_and_partial_messages(self) -> None:
+        if not HAS_DEPS:
+            self.skipTest("Thiếu dependency Python FastAPI/SQLAlchemy")
+        import asyncio
+        import json
+        from unittest.mock import patch
+        from fastapi import HTTPException
+        from app.modules.rag_chat.service import PreparedRagTurn, RagChatService
+
+        async def _run_case(emit_token_first: bool) -> tuple[list[str], list[dict]]:
+            events: list[str] = []
+
+            class _FakeDb:
+                def rollback(self) -> None:
+                    events.append("rollback")
+
+            class _FakeRepo:
+                def delete_message(self, db, message_id: int) -> None:
+                    events.append(f"delete_message:{message_id}")
+
+                def delete_session_if_empty(self, db, session_id: int) -> None:
+                    events.append(f"delete_session_if_empty:{session_id}")
+
+            class _FailingStreamAiClient:
+                async def stream_generate_with_tools(self, *args, **kwargs):
+                    if emit_token_first:
+                        yield ("token", "Xin chào")
+                    raise HTTPException(status_code=503, detail="Gemini lỗi tạm thời")
+
+            turn = PreparedRagTurn(
+                session_id=12,
+                user_message_id=101,
+                safe_question="Học bổng?",
+                citations=[],
+                user_prompt="prompt",
+                history=[],
+                auth_header="Bearer tok",
+                created_new_session=True,
+            )
+            svc = RagChatService(repo=_FakeRepo())  # type: ignore[arg-type]
+            payloads: list[dict] = []
+            with patch(
+                "app.modules.rag_chat.service.get_ai_client",
+                return_value=_FailingStreamAiClient(),
+            ):
+                async for chunk in svc.stream_prepared_turn(_FakeDb(), turn):  # type: ignore[arg-type]
+                    for line in chunk.splitlines():
+                        if line.startswith("data: "):
+                            payloads.append(json.loads(line[len("data: "):]))
+            return events, payloads
+
+        events_before, payloads_before = asyncio.run(_run_case(emit_token_first=False))
+        self.assertEqual(events_before, ["rollback", "delete_message:101"])
+        self.assertTrue(any(p.get("type") == "error" and p.get("status_code") == 503 for p in payloads_before))
+
+        events_after, payloads_after = asyncio.run(_run_case(emit_token_first=True))
+        self.assertEqual(events_after, ["rollback"])
+        self.assertTrue(any(p.get("type") == "error" and p.get("status_code") == 503 for p in payloads_after))
 
 
 if __name__ == "__main__":

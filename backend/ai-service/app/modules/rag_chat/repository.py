@@ -79,6 +79,25 @@ class RagChatRepository:
     def get_message(self, db: Session, message_id: int) -> ChatMessageModel | None:
         return db.get(ChatMessageModel, message_id)
 
+    def delete_message(self, db: Session, message_id: int) -> None:
+        msg = db.get(ChatMessageModel, message_id)
+        if msg is not None:
+            db.delete(msg)
+            db.commit()
+
+    def delete_session_if_empty(self, db: Session, session_id: int) -> None:
+        has_msg = db.scalar(
+            select(ChatMessageModel.id)
+            .where(ChatMessageModel.session_id == session_id)
+            .limit(1)
+        )
+        if has_msg is not None:
+            return
+        session = db.get(ChatSessionModel, session_id)
+        if session is not None:
+            db.delete(session)
+            db.commit()
+
     def set_feedback(
         self, db: Session, msg: ChatMessageModel, feedback: int, note: str | None
     ) -> ChatMessageModel:

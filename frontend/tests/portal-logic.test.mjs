@@ -192,3 +192,68 @@ test("scheduleUtils builds exact 15-period times, parses legacy/new formats, and
   assert.equal(week[6].dayLabel, "Chủ nhật");
   assert.equal(week[6].dateStr, "17/01/2027");
 });
+
+
+test("validateTuitionEdit rejects negative/empty amounts and normalises payload; computeTuitionStatus covers 3 states", () => {
+  const utils = loadTsModule("lib/scheduleUtils.ts");
+
+  const ok = utils.validateTuitionEdit({
+    amountDue: "9120000",
+    amountPaid: "4000000",
+    dueDate: "2027-01-25",
+  });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.payload, {
+    amount_due: 9120000,
+    amount_paid: 4000000,
+    due_date: "2027-01-25",
+  });
+
+  const noDate = utils.validateTuitionEdit({ amountDue: "0", amountPaid: "0", dueDate: "" });
+  assert.equal(noDate.ok, true);
+  assert.equal(noDate.payload.due_date, null);
+
+  assert.equal(utils.validateTuitionEdit({ amountDue: "-1", amountPaid: "0", dueDate: "" }).ok, false);
+  assert.equal(utils.validateTuitionEdit({ amountDue: "100", amountPaid: "-5", dueDate: "" }).ok, false);
+  assert.equal(utils.validateTuitionEdit({ amountDue: "", amountPaid: "0", dueDate: "" }).ok, false);
+  assert.equal(utils.validateTuitionEdit({ amountDue: "abc", amountPaid: "0", dueDate: "" }).ok, false);
+
+  assert.equal(utils.computeTuitionStatus(100, 100), "paid");
+  assert.equal(utils.computeTuitionStatus(100, 150), "paid");
+  assert.equal(utils.computeTuitionStatus(100, 40), "partial");
+  assert.equal(utils.computeTuitionStatus(100, 0), "unpaid");
+});
+
+test("buildScheduleUpdatePayload validates required fields and supports optional date for class schedules", () => {
+  const utils = loadTsModule("lib/scheduleUtils.ts");
+  const base = {
+    semester: " 2025-2 ",
+    scheduleType: "class",
+    dayOfWeek: "Thứ 3",
+    periodRange: "Tiết 1 - 3 (06:30 - 09:10)",
+    room: " 110.H1 ",
+    lecturer: " TS. Nguyễn Văn A ",
+    examDate: "2027-01-11",
+  };
+
+  const cls = utils.buildScheduleUpdatePayload(base);
+  assert.equal(cls.ok, true);
+  assert.equal(cls.payload.semester, "2025-2");
+  assert.equal(cls.payload.room, "110.H1");
+  assert.equal(cls.payload.lecturer, "TS. Nguyễn Văn A");
+  assert.equal(cls.payload.exam_date, "2027-01-11");
+
+  const clsNoDate = utils.buildScheduleUpdatePayload({ ...base, examDate: "" });
+  assert.equal(clsNoDate.ok, true);
+  assert.equal(clsNoDate.payload.exam_date, null);
+
+  const exam = utils.buildScheduleUpdatePayload({ ...base, scheduleType: "exam" });
+  assert.equal(exam.ok, true);
+  assert.equal(exam.payload.exam_date, "2027-01-11");
+
+  assert.equal(utils.buildScheduleUpdatePayload({ ...base, scheduleType: "exam", examDate: "" }).ok, false);
+  assert.equal(utils.buildScheduleUpdatePayload({ ...base, room: "  " }).ok, false);
+  assert.equal(utils.buildScheduleUpdatePayload({ ...base, lecturer: "" }).ok, false);
+  assert.equal(utils.buildScheduleUpdatePayload({ ...base, semester: "" }).ok, false);
+  assert.equal(utils.buildScheduleUpdatePayload({ ...base, periodRange: "" }).ok, false);
+});

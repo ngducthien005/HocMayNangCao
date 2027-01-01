@@ -20,7 +20,7 @@ import CurriculumPrereqTab from "@/components/admin/CurriculumPrereqTab";
 import GradesManagementTab from "@/components/admin/GradesManagementTab";
 import SchedulesTuitionsTab from "@/components/admin/SchedulesTuitionsTab";
 
-type Fr9SubTab = "students" | "curriculum" | "grades" | "operations";
+type AdminSubTab = "students" | "curriculum" | "grades" | "operations";
 
 function buildDemoPrograms(): ProgramSummaryDTO[] {
   return [
@@ -48,7 +48,7 @@ export default function AdminPortalPanel({
   isDemo: boolean;
   onNotify: (msg: string, isError?: boolean) => void;
 }) {
-  const [subTab, setSubTab] = useState<Fr9SubTab>("students");
+  const [subTab, setSubTab] = useState<AdminSubTab>("students");
   const [programs, setPrograms] = useState<ProgramSummaryDTO[]>(() =>
     buildDemoPrograms()
   );
@@ -128,7 +128,7 @@ export default function AdminPortalPanel({
             <button
               key={item.id}
               type="button"
-              onClick={() => setSubTab(item.id as Fr9SubTab)}
+              onClick={() => setSubTab(item.id as AdminSubTab)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
                 active
                   ? "bg-[#1E3A5F] text-white"

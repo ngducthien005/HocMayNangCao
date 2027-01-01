@@ -8,7 +8,6 @@ import {
   Bot,
   Cpu,
   CreditCard,
-  Database,
   GitBranch,
   History,
   MessageSquarePlus,
@@ -124,11 +123,9 @@ export default function AssistantPage() {
 
   const engineLabel = offlineMode
     ? "Demo cục bộ"
-    : providerStatus?.mode === "gemini"
-      ? `${providerStatus.model} (Live SSE)`
-      : providerStatus?.mode === "missing_key"
-        ? "Chưa cấu hình GEMINI_API_KEY"
-        : "Mock Deterministic";
+    : providerStatus?.mode === "missing_key"
+      ? "Chưa cấu hình AI"
+      : null;
 
   return (
     <div className="space-y-5">
@@ -142,13 +139,6 @@ export default function AssistantPage() {
             <h1 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
               Không gian Trợ lý AI Học vụ
             </h1>
-            <p className="text-xs text-[#475569] sm:text-sm">
-              Hỏi đáp quy chế đa lượt có trích dẫn điều khoản từ kho tri thức{" "}
-              <span className="font-mono-code font-semibold text-[#1E3A5F]">
-                pgvector
-              </span>{" "}
-              · Tự động ẩn danh PII
-            </p>
           </div>
         </div>
 
@@ -157,18 +147,18 @@ export default function AssistantPage() {
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
             Bảo vệ PII
           </span>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-              offlineMode
-                ? "border-amber-200 bg-amber-50 text-[#A16207]"
-                : providerStatus?.mode === "missing_key"
-                  ? "border-red-200 bg-red-50 text-[#DC2626]"
-                  : "border-[#CBD5E1] bg-[#F8FAFC] text-[#1E3A5F]"
-            }`}
-          >
-            <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{engineLabel}</span>
-          </span>
+          {engineLabel && (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                offlineMode
+                  ? "border-amber-200 bg-amber-50 text-[#A16207]"
+                  : "border-red-200 bg-red-50 text-[#DC2626]"
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{engineLabel}</span>
+            </span>
+          )}
         </div>
       </div>
 
@@ -178,7 +168,7 @@ export default function AssistantPage() {
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
-              <p className="font-bold">Cảnh báo kết nối Gemini API</p>
+              <p className="font-bold">Cảnh báo kết nối Trợ lý AI</p>
               <p className="mt-0.5 text-red-800">{apiError}</p>
             </div>
           </div>
@@ -280,34 +270,6 @@ export default function AssistantPage() {
                 })}
               </ul>
             )}
-          </div>
-
-          {/* Vector & Model Telemetry Card */}
-          <div className="mt-6 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-[#1E3A5F]">
-              <Database className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
-              <span>Cấu hình RAG hiện hành</span>
-            </div>
-            <dl className="mt-2 space-y-1 text-[11px] text-[#475569]">
-              <div className="flex justify-between gap-2">
-                <dt>Mô hình ngôn ngữ:</dt>
-                <dd className="font-mono-code font-semibold text-[#0F172A]">
-                  {providerStatus?.model || "gemini-3.5-flash-lite"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt>Vector Embedding:</dt>
-                <dd className="font-mono-code font-semibold text-[#0F172A]">
-                  {providerStatus?.embed_model || "gemini-embedding-001"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt>Truy xuất:</dt>
-                <dd className="font-semibold text-[#15803D]">
-                  Hybrid HNSW + SQL
-                </dd>
-              </div>
-            </dl>
           </div>
         </aside>
 

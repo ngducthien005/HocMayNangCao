@@ -63,7 +63,7 @@ def recommend_next_semester(
     effective_passed = set(passed_codes) | set(simulated_passed_codes or set())
     unlock_counts = _unlock_count_map(courses)
 
-    eligible: list[tuple[tuple[int, int, int, int, str], CourseSpec, str]] = []
+    eligible: list[tuple[tuple[int, int, int, int, int, str], CourseSpec, str]] = []
     blocked: list[dict[str, object]] = []
 
     for course in courses:
@@ -109,8 +109,7 @@ def recommend_next_semester(
         else:
             reason = "Học phần tự chọn bổ sung tín chỉ"
 
-        # Giữ sort_key cùng kiểu tuple 6 phần tử
-        eligible.append(((sort_key[0], sort_key[1], sort_key[2], sort_key[3], f"{sort_key[4]:04d}_{sort_key[5]}"), course, reason))
+        eligible.append((sort_key, course, reason))
 
     eligible.sort(key=lambda item: item[0])
 

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { fetchDashboard, type DashboardData } from "@/lib/api";
 import { DEMO_DASHBOARD, DEMO_GPA_HISTORY } from "@/lib/demoData";
+import { formatDisplayDate } from "@/lib/scheduleUtils";
 import { useAiChat } from "@/components/AiChatContext";
 import { CreditGaugeRing, GpaTrendChart } from "@/components/AcademicCharts";
 
@@ -47,7 +48,7 @@ const QUICK_ACTIONS = [
     icon: CreditCard,
   },
   {
-    title: "Lộ trình AI (FR2-3)",
+    title: "Lộ trình AI",
     subtitle: "Rule Engine & What-If",
     href: "/roadmap",
     icon: Compass,
@@ -198,7 +199,7 @@ export default function DashboardPage() {
             {data.in_progress_count} môn
           </p>
           <p className="mt-1 text-xs text-[#475569]">
-            Học kỳ hiện tại (2025-1)
+            Học kỳ hiện tại (HK2 2026-2027)
           </p>
         </div>
 
@@ -408,7 +409,7 @@ export default function DashboardPage() {
                   </td>
                   <td className="py-2.5 pr-4 text-xs text-[#475569]">
                     {item.day_of_week} · {item.period_range}
-                    {item.exam_date ? ` (${item.exam_date})` : ""}
+                    {item.exam_date ? ` (${formatDisplayDate(item.exam_date)})` : ""}
                   </td>
                   <td className="py-2.5 pr-4 font-semibold text-[#0F172A]">
                     {item.room}

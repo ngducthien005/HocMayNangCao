@@ -87,7 +87,7 @@ function createWelcomeMessage(): UiChatMessage {
         section_ref: "Điều 10 & Điều 14",
         page_number: 5,
         excerpt:
-          "Mỗi học kỳ chính sinh viên đăng ký tối thiểu 14 tín chỉ, tối đa 22 tín chỉ; học bổng xét từ GPA >= 3.20.",
+          "Mỗi học kỳ chính sinh viên đăng ký tối thiểu 14 tín chỉ, tối đa 22 tín chỉ; học bổng KKHT xét từ GPA học kỳ >= 2.50 (Khá), >= 3.20 (Giỏi), >= 3.60 (Xuất sắc), tối thiểu 15 tín chỉ (QĐ 1061/QĐ-ĐHXD năm 2020).",
         score: 0.95,
       },
     ],

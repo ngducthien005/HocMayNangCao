@@ -504,20 +504,32 @@ public sealed class CurriculumService
         }
         else
         {
-            var courseIds = await _db.Courses.AsNoTracking()
+            var courseCandidates = await _db.Courses.AsNoTracking()
                 .Where(x => x.Code == cCode)
-                .Select(x => x.Id)
+                .OrderBy(x => x.Id)
+                .Select(x => new { x.Id, x.ProgramId })
                 .ToListAsync(ct);
-            var prereqIds = await _db.Courses.AsNoTracking()
+            var prereqCandidates = await _db.Courses.AsNoTracking()
                 .Where(x => x.Code == pCode)
-                .Select(x => x.Id)
+                .OrderBy(x => x.Id)
+                .Select(x => new { x.Id, x.ProgramId })
                 .ToListAsync(ct);
-            if (courseIds.Count == 0 || prereqIds.Count == 0)
+            if (courseCandidates.Count == 0 || prereqCandidates.Count == 0)
             {
                 throw new ApiException(StatusCodes.Status404NotFound, "Không tìm thấy học phần hoặc học phần tiên quyết.");
             }
-            edge = await _db.CoursePrerequisites
-                .FirstOrDefaultAsync(x => courseIds.Contains(x.CourseId) && prereqIds.Contains(x.PrerequisiteCourseId), ct);
+            var courseIds = courseCandidates.Select(x => x.Id).ToList();
+            var prereqIds = prereqCandidates.Select(x => x.Id).ToList();
+            var courseProgById = courseCandidates.ToDictionary(x => x.Id, x => x.ProgramId);
+            var prereqProgById = prereqCandidates.ToDictionary(x => x.Id, x => x.ProgramId);
+
+            var candidateEdges = await _db.CoursePrerequisites
+                .Where(x => courseIds.Contains(x.CourseId) && prereqIds.Contains(x.PrerequisiteCourseId))
+                .OrderBy(x => x.CourseId)
+                .ThenBy(x => x.PrerequisiteCourseId)
+                .ToListAsync(ct);
+            edge = candidateEdges.FirstOrDefault(e =>
+                courseProgById[e.CourseId] == prereqProgById[e.PrerequisiteCourseId]);
         }
 
         if (edge is null)
